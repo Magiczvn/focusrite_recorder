@@ -9,7 +9,7 @@ Plan: `plans/261202-1303-usb-capture-harness-app/plan.md`
 | Phase | Status | Notes |
 |---|---|---|
 | 00 Agent harness (CLAUDE.md, docs, plan, analyzer script) | Complete | 2026-12-02 |
-| 01 Toolchain and project scaffold | Blocked | Waiting for Android Studio / SDK install |
+| 01 Toolchain and project scaffold | Complete | 2026-12-02; builds and lints, not yet installed on a device |
 | 02 Capture core and WAV writer | Not started | |
 | 03 Foreground service and device lifecycle | Not started | |
 | 04 Diagnostics UI and debug automation | Not started | |

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">USB Capture Harness</string>
+    <string name="scaffold_placeholder">USB Capture Harness: project scaffold. Capture is not implemented yet.</string>
+</resources>

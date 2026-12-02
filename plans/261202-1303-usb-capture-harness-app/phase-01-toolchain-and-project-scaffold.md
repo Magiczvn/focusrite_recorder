@@ -5,12 +5,12 @@
 
 ## Overview
 - Priority: P0 (blocks everything)
-- Status: Blocked until Android Studio / SDK is installed
+- Status: Complete (2026-12-02), verified by assembleDebug, testDebugUnitTest (no tests yet) and lintDebug; not installed on a device
 - An empty Compose app that builds, with the manifest and permissions the harness needs.
 
 ## Key Insights
 - State on 2026-12-02: no system JDK, no Android SDK, no adb. IntelliJ's JBR 21 and a cached Gradle 8.7 distribution exist but are not the target toolchain.
-- Version pins must come from what the installed Android Studio supports. Do not hardcode versions from memory; check current AGP/Kotlin/Compose compatibility with the `docs-seeker` skill.
+- Pins follow the pre-existing toolchain at `D:/Tools/android-build` (JDK 17, Gradle 8.7, SDK 34), because Android Studio 2026.2.2 had not installed an SDK and its JBR 25 cannot run Gradle 8.7. Versions: AGP 8.5.2, Kotlin 2.0.20, Compose BOM 2024.06.00.
 - Project path has a space; fine for Gradle/AGP, not for the NDK.
 
 ## Requirements
@@ -34,12 +34,12 @@ Single `app` module, Kotlin + Compose, `minSdk 31`, package `com.androidrecorder
 7. If the user wants version control: `git init` (ask first).
 
 ## Todo List
-- [ ] Toolchain detected and written into `CLAUDE.md`
-- [ ] Versions pinned in the catalog
-- [ ] Gradle project and wrapper created
-- [ ] Manifest and permissions
-- [ ] Placeholder activity
-- [ ] assembleDebug / unit tests / lint green
+- [x] Toolchain detected and written into `CLAUDE.md`
+- [x] Versions pinned in the catalog
+- [x] Gradle project and wrapper created
+- [x] Manifest and permissions
+- [x] Placeholder activity
+- [x] assembleDebug / unit tests / lint green
 
 ## Success Criteria
 All three Gradle tasks pass from a clean checkout; APK installs if a device is attached.

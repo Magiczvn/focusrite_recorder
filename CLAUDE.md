@@ -23,15 +23,20 @@ Nothing below has been confirmed on the S22 Ultra. Treat each as a question Phas
 
 ## Toolchain
 
-Not installed when this file was written (2026-12-02): Android Studio / Android SDK / adb were absent. Phase 01 step 1 detects the real paths and replaces this block.
+Detected on 2026-12-02. Nothing is on PATH; use the full paths.
 
-- JDK: use the JBR bundled with Android Studio (expected `C:\Program Files\Android\Android Studio\jbr`). No system `java` on PATH.
-- SDK: expected `%LOCALAPPDATA%\Android\Sdk`; `adb` is at `platform-tools\adb.exe` and is not on PATH.
+- JDK 17: `D:\Tools\android-build\jdk`. Set `JAVA_HOME` to it for every Gradle command.
+- Do not use Android Studio's bundled JBR (`C:\Program Files\Android\Android Studio\jbr`, Java 25): Gradle 8.7 cannot run on it. In Android Studio set Settings > Build Tools > Gradle > Gradle JDK to the JDK 17 above.
+- SDK: `D:\Tools\android-build\sdk` (platform `android-34`, build-tools `34.0.0`, platform-tools 37.0.3). `local.properties` points at it and is untracked.
+- adb: `D:\Tools\android-build\sdk\platform-tools\adb.exe`.
+- Pins: Gradle 8.7, AGP 8.5.2, Kotlin 2.0.20, Compose BOM 2024.06.00, `compileSdk`/`targetSdk` 34, `minSdk` 31 (`gradle/libs.versions.toml`). Android Studio 2026.2.2 has not installed its own SDK. Moving past SDK 34 means installing a newer platform and raising Gradle, AGP and AndroidX together.
 - The project path contains a space (`Android Recorder`). Quote it everywhere. The NDK does not build from paths with spaces, so Path B requires moving the project first.
+- A local hook blocks tool access to any path containing `build`. Read Gradle results from the console output, not from `app/build/reports`.
 
-Commands (PowerShell, from the project root, once Phase 01 is done):
+Commands (PowerShell, from the project root):
 
 ```powershell
+$env:JAVA_HOME = 'D:\Tools\android-build\jdk'
 .\gradlew.bat assembleDebug          # compile; run after every code change
 .\gradlew.bat testDebugUnitTest      # JVM unit tests
 .\gradlew.bat lintDebug              # before committing
@@ -63,6 +68,7 @@ Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-st
 The agent cannot hear audio. The feedback loop is: install, capture, read logs, pull the file, analyze it. Full procedure and the decision table are in `docs/device-test-protocol.md`.
 
 ```powershell
+Set-Alias adb 'D:\Tools\android-build\sdk\platform-tools\adb.exe'
 adb logcat -s UsbCapture:*                                   # structured events, key=value
 adb shell dumpsys media.audio_flinger                        # authoritative HAL input format, while recording
 adb pull /sdcard/Recordings/UsbCapture/<file>.wav .\captures\
