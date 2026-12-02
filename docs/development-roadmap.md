@@ -1,0 +1,25 @@
+# Development Roadmap
+
+Last updated: 2026-12-02
+
+## Milestone 1: Path A measurement harness
+
+Plan: `plans/261202-1303-usb-capture-harness-app/plan.md`
+
+| Phase | Status | Notes |
+|---|---|---|
+| 00 Agent harness (CLAUDE.md, docs, plan, analyzer script) | Complete | 2026-12-02 |
+| 01 Toolchain and project scaffold | Blocked | Waiting for Android Studio / SDK install |
+| 02 Capture core and WAV writer | Not started | |
+| 03 Foreground service and device lifecycle | Not started | |
+| 04 Diagnostics UI and debug automation | Not started | |
+| 05 On-device measurement and Path A/B gate | Not started | Needs the S22 Ultra and Scarlett attached |
+
+## Milestone 2 (depends on the Phase 05 gate)
+
+- If Path A is viable: full recorder (recordings list, playback, mono split, file rotation before 4 GB, FLAC export, level meters).
+- If not: Path B, a userspace UAC2 driver over libusb. Move the project to a path without spaces first.
+
+## Open questions
+
+See "Unverified assumptions" in `CLAUDE.md`. All are answered by Phase 05.

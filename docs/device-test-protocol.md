@@ -1,0 +1,61 @@
+# Device Test Protocol
+
+Purpose: decide with measurements whether Path A is good enough on the S22 Ultra, or whether Path B is needed. The `adb` commands below were written before a device was available and have not been run yet; correct them here when they are first used.
+
+## Setup
+
+1. Phone: enable Developer options and USB debugging.
+2. Debugging and the Scarlett both need the USB-C port. Use wireless debugging (`adb pair`, `adb connect`) so the port is free for the interface, or a hub that passes both.
+3. Signal source: a steady, repeatable input on ch1 (for example a 1 kHz tone from a phone speaker into the mic, or a line source). Leave ch2 unplugged.
+4. Record the One UI / Android version and the Scarlett firmware version in the report.
+
+## Per-capture procedure
+
+```powershell
+adb logcat -c
+# start a capture in the app (or the debug autostart intent from Phase 04), 10 s
+adb shell dumpsys media.audio_flinger > captures\dumpsys-<case>.txt     # while recording
+adb logcat -d -s UsbCapture:* > captures\log-<case>.txt
+adb pull /sdcard/Recordings/UsbCapture/<file>.wav captures\
+python scripts\analyze-wav.py captures\<file>.wav
+ffmpeg -i captures\<file>.wav -lavfi showspectrumpic=s=1024x512 captures\<file>.png
+```
+
+In the dumpsys output, find the input (record) thread whose device is the USB interface and note its sample rate, format (`AUDIO_FORMAT_PCM_16_BIT`, `PCM_24_BIT_PACKED`, `PCM_32_BIT`, `PCM_FLOAT`) and channel count. That is the authoritative HAL format.
+
+## Matrix
+
+| Case | Requested rate | Source | Notes |
+|---|---|---|---|
+| A1 | 48000 | UNPROCESSED | baseline |
+| A2 | 44100 | UNPROCESSED | |
+| A3 | 96000 | UNPROCESSED | spectrum should show content above 24 kHz only if not resampled |
+| A4 | 192000 | UNPROCESSED | |
+| A5 | 48000 | VOICE_RECOGNITION | |
+| A6 | 48000 | MIC | look for AGC: level drifting on a steady tone |
+| S1 | n/a | Samsung Voice Recorder, highest quality | convert with `ffmpeg -i x.m4a x.wav` before analysing |
+| P1 | 48000 | UNPROCESSED, 48V phantom on, 10 min | dropouts, `droppedBlocks`, `device_lost` |
+| P2 | 48000 | UNPROCESSED, cable pulled mid-capture | file must still open and be analysable |
+
+For each case record: HAL format and rate from dumpsys, `routedDevice` from the log, analyzer output, `droppedBlocks`.
+
+## Reading the analyzer
+
+- `grid=16-bit`: every sample sits on the 16-bit grid. The chain reduced the capture to 16-bit. Conclusive.
+- `grid=24-bit`: samples sit on the 24-bit grid and not the 16-bit one. Consistent with true 24-bit capture.
+- `grid=none`: not conclusive. Resampling or gain in float destroys the grid. Rely on dumpsys.
+- `silent=yes` on ch1: wrong routing or muted input. On ch2 with nothing plugged in, expected to be near silent but usually not digital zero.
+- `clipped>0`: lower the Scarlett gain and repeat.
+- `header_ok=no`: the header size does not match the file; expected only for P2 before recovery.
+
+## Decision
+
+| Finding | Decision |
+|---|---|
+| HAL delivers 24-bit or float at 48 kHz, A1 clean, no dropouts | Path A is viable. Continue to the full recorder. |
+| HAL delivers 16-bit only | Path A cannot beat 16-bit. Go to Path B if 24-bit matters. |
+| 96/192 kHz requested but resampled, and high rates are required | Path B. |
+| A1 and S1 are indistinguishable apart from AAC vs WAV, and lossless is not needed | Stop. Use the stock recorder or any WAV recorder. |
+| Dropouts or device loss with phantom on | Hardware/power issue first: retest with a PD hub before blaming the software path. |
+
+Write the results to `plans/reports/measurement-<date>-path-a-s22-ultra.md` and update `docs/development-roadmap.md`.

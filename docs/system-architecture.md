@@ -1,0 +1,43 @@
+# System Architecture
+
+## Signal path (Path A)
+
+```
+Scarlett Solo (UAC2) --USB--> kernel snd-usb-audio --> Samsung USB audio HAL
+   --> AudioFlinger record thread (may resample / convert format)
+   --> AudioRecord (ENCODING_PCM_FLOAT, preferred device = USB)
+   --> capture thread --> bounded queue --> writer thread --> WAV float32 (MediaStore)
+                     \--> LevelMeter (peak per channel) --> UI state
+```
+
+Everything left of `AudioRecord` is outside the app's control. Path A can choose the source, the requested format and the file encoding; it cannot stop the HAL or AudioFlinger from resampling or reducing bit depth. That limit is what Phase 05 measures.
+
+## Components
+
+| Component | Responsibility | Threading |
+|---|---|---|
+| `audio/UsbInputDevices` | Enumerate USB inputs (`TYPE_USB_DEVICE`, `TYPE_USB_HEADSET`), expose supported rates/channels/encodings, register `AudioDeviceCallback` for attach/detach | Main |
+| `audio/UsbCaptureEngine` | Build `AudioRecord`, pick raw source, set preferred device, run the read loop, emit `CaptureEvent`s | Own thread, `THREAD_PRIORITY_URGENT_AUDIO` |
+| `audio/WavFloatWriter` | Bounded queue to a `FileChannel`, periodic header rewrite, counts dropped blocks | Own thread |
+| `audio/LevelMeter` | Peak per channel per block, clip counter | Called on capture thread, lock-free publish |
+| `audio/CaptureEvent` | Sealed type for started / routing mismatch / device lost / read error / stopped | n/a |
+| `service/CaptureService` | Foreground service (`microphone`), owns engine lifecycle, notification, stop action | Main + engine threads |
+| `storage/RecordingStore` | Create the MediaStore entry under `Recordings/UsbCapture`, return a read-write `FileChannel` | Caller's thread |
+| `ui/DiagnosticsViewModel` | Collect service state into UI state | Main |
+| `ui/DiagnosticsScreen` | Device picker, requested rate/source, start/stop, reported vs requested format, routed device, peaks, dropped blocks | Main (Compose) |
+
+## Key behaviours
+
+- **Source selection:** `UNPROCESSED` when `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` is `"true"`, otherwise `VOICE_RECOGNITION`. The harness also lets the tester force `MIC` to compare.
+- **Routing check:** after `startRecording()`, compare `AudioRecord.routedDevice.id` with the requested device and keep checking through `OnRoutingChangedListener`.
+- **Device loss:** `ERROR_DEAD_OBJECT` or a detach callback stops the capture, finalises the header and reports `device_lost`.
+- **Crash safety:** header rewritten every 2 s with a positional write. The MediaStore entry is not created with `IS_PENDING`, so a file from a killed process stays visible and pullable.
+- **4 GB limit:** float32 stereo at 48 kHz is about 1.4 GB/hour. The harness refuses to exceed the WAV limit; file rotation is out of scope until after the Phase 05 gate.
+
+## Observability
+
+All events go to logcat under the tag `UsbCapture` as `event key=value ...` lines, one per event, never per audio block. Events: `capture_started`, `routing_mismatch`, `routing_changed`, `device_lost`, `read_error`, `capture_stopped` (with `droppedBlocks`, `frames`, `durationMs`).
+
+## Path B outline (not started)
+
+`UsbManager` permission, `claimInterface(force = true)` to detach the kernel driver, `libusb_wrap_sys_device` on the fd, parse UAC2 descriptors, `SET_CUR` on the clock source, select the 24-bit alt setting, isochronous IN transfer ring, unpack 3-byte samples. Requires the NDK and a project path without spaces.
