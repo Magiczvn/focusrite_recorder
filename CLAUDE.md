@@ -19,19 +19,26 @@ Nothing below has been confirmed on the S22 Ultra. Treat each as a question Phas
 2. Sample rates above 48 kHz reach the app without resampling.
 3. `AudioSource.UNPROCESSED` is supported and is honoured for USB input.
 4. The stock Samsung recorder applies AGC or noise suppression to USB input.
-5. The phone powers the Scarlett with 48V phantom on, without dropouts.
+5. The phone powers the Scarlett without dropouts over a long capture.
+
+**Default hardware condition: 48V phantom power is OFF.** All development, tests and measurements assume phantom off unless a case says otherwise. Phantom-on is an optional extra case, never a prerequisite or a blocker.
 
 ## Toolchain
 
-Not installed when this file was written (2026-12-02): Android Studio / Android SDK / adb were absent. Phase 01 step 1 detects the real paths and replaces this block.
+Detected on 2026-12-02. Nothing is on PATH; use the full paths.
 
-- JDK: use the JBR bundled with Android Studio (expected `C:\Program Files\Android\Android Studio\jbr`). No system `java` on PATH.
-- SDK: expected `%LOCALAPPDATA%\Android\Sdk`; `adb` is at `platform-tools\adb.exe` and is not on PATH.
+- JDK 17: `D:\Tools\android-build\jdk`. Set `JAVA_HOME` to it for every Gradle command.
+- Do not use Android Studio's bundled JBR (`C:\Program Files\Android\Android Studio\jbr`, Java 25): Gradle 8.7 cannot run on it. In Android Studio set Settings > Build Tools > Gradle > Gradle JDK to the JDK 17 above.
+- SDK: `D:\Tools\android-build\sdk` (platform `android-34`, build-tools `34.0.0`, platform-tools 37.0.3). `local.properties` points at it and is untracked.
+- adb: `D:\Tools\android-build\sdk\platform-tools\adb.exe`.
+- Pins: Gradle 8.7, AGP 8.5.2, Kotlin 2.0.20, Compose BOM 2024.06.00, `compileSdk`/`targetSdk` 34, `minSdk` 31 (`gradle/libs.versions.toml`). Android Studio 2026.2.2 has not installed its own SDK. Moving past SDK 34 means installing a newer platform and raising Gradle, AGP and AndroidX together.
 - The project path contains a space (`Android Recorder`). Quote it everywhere. The NDK does not build from paths with spaces, so Path B requires moving the project first.
+- A local hook blocks tool access to any path containing `build`. Read Gradle results from the console output, not from `app/build/reports`.
 
-Commands (PowerShell, from the project root, once Phase 01 is done):
+Commands (PowerShell, from the project root):
 
 ```powershell
+$env:JAVA_HOME = 'D:\Tools\android-build\jdk'
 .\gradlew.bat assembleDebug          # compile; run after every code change
 .\gradlew.bat testDebugUnitTest      # JVM unit tests
 .\gradlew.bat lintDebug              # before committing
@@ -52,17 +59,19 @@ Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-st
 ## Invariants
 
 - The capture thread never does file I/O, allocation-heavy work or logging per block. It reads and hands off to a bounded queue; a full queue increments `droppedBlocks`, it never blocks.
-- Never record silently from the built-in mic. If `routedDevice` is not the requested USB device, emit `routing_mismatch` and show it in the UI.
-- Every claim about format, sample rate or bit depth comes from `dumpsys` output or `scripts/analyze-wav.py`, never from what the app requested.
+- Never record silently from the built-in mic. If `routedDevice` is not the requested USB device, emit `routing_changed` with `matchesRequested=false` and show it in the UI.
+- Every claim about format, sample rate or bit depth comes from `dumpsys` output, the `device_format` event or `scripts/analyze-wav.py`, never from what the app requested. `AudioRecord.getSampleRate()` returns the requested value and proves nothing.
 - WAV headers are rewritten periodically so a killed process leaves a readable file.
 - No `INTERNET` permission. No storage permissions; files go through MediaStore.
-- Debug-only automation hooks (intent extras that start a capture) must be gated on `BuildConfig.DEBUG`.
+- Debug-only automation hooks (intent extras that start a capture) must be gated on `BuildConfig.DEBUG` before any extra is read, and must not fire on reopen from Recents.
+- A file is final only when `CaptureStatus.fileIsFinal` says so; never infer it from the phase alone.
 
 ## Verifying on the device
 
 The agent cannot hear audio. The feedback loop is: install, capture, read logs, pull the file, analyze it. Full procedure and the decision table are in `docs/device-test-protocol.md`.
 
 ```powershell
+Set-Alias adb 'D:\Tools\android-build\sdk\platform-tools\adb.exe'
 adb logcat -s UsbCapture:*                                   # structured events, key=value
 adb shell dumpsys media.audio_flinger                        # authoritative HAL input format, while recording
 adb pull /sdcard/Recordings/UsbCapture/<file>.wav .\captures\

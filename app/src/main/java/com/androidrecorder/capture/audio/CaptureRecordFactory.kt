@@ -1,0 +1,79 @@
+package com.androidrecorder.capture.audio
+
+import android.Manifest
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import androidx.annotation.RequiresPermission
+
+internal class OpenedRecord(
+    val record: AudioRecord,
+    val sourceUsed: SourceChoice,
+    val unprocessedSupported: Boolean,
+    val bufferFloats: Int,
+)
+
+/** Builds an initialised stereo float [AudioRecord] pinned to one input device. */
+internal object CaptureRecordFactory {
+    private const val BUFFER_MULTIPLIER = 8
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    fun open(audioManager: AudioManager, device: AudioDeviceInfo, config: CaptureConfig): OpenedRecord {
+        val channels = CaptureConfig.CHANNEL_COUNT
+        val minBytes = AudioRecord.getMinBufferSize(
+            config.sampleRate,
+            AudioFormat.CHANNEL_IN_STEREO,
+            AudioFormat.ENCODING_PCM_FLOAT,
+        )
+        require(minBytes > 0) { "platform rejected ${config.sampleRate} Hz stereo float (code $minBytes)" }
+
+        val unprocessedSupported =
+            audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        val source = resolveSource(config.source, unprocessedSupported)
+        val record = AudioRecord.Builder()
+            .setAudioSource(source.toAudioSource())
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setSampleRate(config.sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+                    .build(),
+            )
+            .setBufferSizeInBytes(minBytes * BUFFER_MULTIPLIER)
+            .build()
+        try {
+            check(record.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord failed to initialise" }
+            check(record.setPreferredDevice(device)) { "could not set preferred device ${device.describe()}" }
+        } catch (e: Throwable) {
+            record.release()
+            throw e
+        }
+        val bufferFloats = minBytes / Float.SIZE_BYTES / channels * channels
+        return OpenedRecord(record, source, unprocessedSupported, bufferFloats)
+    }
+
+    /** AUTO prefers the raw source and falls back to the one the CDD requires to be free of AGC and NS. */
+    private fun resolveSource(choice: SourceChoice, unprocessedSupported: Boolean): SourceChoice = when {
+        choice != SourceChoice.AUTO -> choice
+        unprocessedSupported -> SourceChoice.UNPROCESSED
+        else -> SourceChoice.VOICE_RECOGNITION
+    }
+
+    private fun SourceChoice.toAudioSource(): Int = when (this) {
+        SourceChoice.UNPROCESSED -> MediaRecorder.AudioSource.UNPROCESSED
+        SourceChoice.VOICE_RECOGNITION -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+        SourceChoice.MIC -> MediaRecorder.AudioSource.MIC
+        SourceChoice.AUTO -> error("AUTO must be resolved before building AudioRecord")
+    }
+
+    fun encodingName(encoding: Int): String = when (encoding) {
+        AudioFormat.ENCODING_PCM_8BIT -> "PCM_8BIT"
+        AudioFormat.ENCODING_PCM_16BIT -> "PCM_16BIT"
+        AudioFormat.ENCODING_PCM_24BIT_PACKED -> "PCM_24BIT_PACKED"
+        AudioFormat.ENCODING_PCM_32BIT -> "PCM_32BIT"
+        AudioFormat.ENCODING_PCM_FLOAT -> "PCM_FLOAT"
+        else -> "ENCODING_$encoding"
+    }
+}

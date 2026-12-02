@@ -1,6 +1,6 @@
 # Plan: Path A USB capture measurement harness
 
-Created: 2026-12-02 | Status: Phase 01 blocked on toolchain install
+Created: 2026-12-02 | Status: Phases 01-02 complete; Phases 03-04 code complete, device checks pending; Phase 05 needs the phone
 
 ## Goal
 
@@ -14,17 +14,17 @@ Recordings list, playback, mono split, file rotation, FLAC, monitoring, any NDK/
 
 | # | Phase | Status | File |
 |---|---|---|---|
-| 01 | Toolchain and project scaffold | Blocked (needs Android Studio / SDK) | [phase-01](phase-01-toolchain-and-project-scaffold.md) |
-| 02 | Capture core and WAV writer | Not started | [phase-02](phase-02-capture-core-and-wav-writer.md) |
-| 03 | Foreground service and device lifecycle | Not started | [phase-03](phase-03-foreground-service-and-device-lifecycle.md) |
-| 04 | Diagnostics UI and debug automation | Not started | [phase-04](phase-04-diagnostics-ui-and-debug-automation.md) |
+| 01 | Toolchain and project scaffold | Complete | [phase-01](phase-01-toolchain-and-project-scaffold.md) |
+| 02 | Capture core and WAV writer | Complete (JVM-verified; device code unrun) | [phase-02](phase-02-capture-core-and-wav-writer.md) |
+| 03 | Foreground service and device lifecycle | Code complete; device check pending | [phase-03](phase-03-foreground-service-and-device-lifecycle.md) |
+| 04 | Diagnostics UI and debug automation | Code complete; device check pending | [phase-04](phase-04-diagnostics-ui-and-debug-automation.md) |
 | 05 | On-device measurement and Path A/B gate | Not started | [phase-05](phase-05-on-device-measurement-and-path-gate.md) |
 
 Phases are sequential; each depends on the previous one.
 
 ## Key dependencies
 
-- Android Studio with SDK platform and build-tools (user installs).
+- Toolchain at `D:/Tools/android-build` (JDK 17, SDK 34); see `CLAUDE.md`.
 - S22 Ultra with USB debugging, Scarlett Solo 4th Gen, ideally wireless debugging so the USB-C port is free.
 - `python` and `ffmpeg` on the dev machine (both present) for `scripts/analyze-wav.py` and spectrograms.
 

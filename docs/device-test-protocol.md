@@ -8,12 +8,16 @@ Purpose: decide with measurements whether Path A is good enough on the S22 Ultra
 2. Debugging and the Scarlett both need the USB-C port. Use wireless debugging (`adb pair`, `adb connect`) so the port is free for the interface, or a hub that passes both.
 3. Signal source: a steady, repeatable input on ch1 (for example a 1 kHz tone from a phone speaker into the mic, or a line source). Leave ch2 unplugged.
 4. Record the One UI / Android version and the Scarlett firmware version in the report.
+5. 48V phantom power stays OFF for every case unless the case says otherwise. This is the project default.
 
 ## Per-capture procedure
 
+Keep the phone unlocked with the screen on: an autostart request waits at most 10 s for the app to be in the foreground and is then dropped. A debug build is required (`.\gradlew.bat installDebug`).
+
+
 ```powershell
 adb logcat -c
-# start a capture in the app (or the debug autostart intent from Phase 04), 10 s
+adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10
 adb shell dumpsys media.audio_flinger > captures\dumpsys-<case>.txt     # while recording
 adb logcat -d -s UsbCapture:* > captures\log-<case>.txt
 adb pull /sdcard/Recordings/UsbCapture/<file>.wav captures\
@@ -21,7 +25,7 @@ python scripts\analyze-wav.py captures\<file>.wav
 ffmpeg -i captures\<file>.wav -lavfi showspectrumpic=s=1024x512 captures\<file>.png
 ```
 
-In the dumpsys output, find the input (record) thread whose device is the USB interface and note its sample rate, format (`AUDIO_FORMAT_PCM_16_BIT`, `PCM_24_BIT_PACKED`, `PCM_32_BIT`, `PCM_FLOAT`) and channel count. That is the authoritative HAL format.
+In the dumpsys output, find the input (record) thread whose device is the USB interface and note its sample rate, format (`AUDIO_FORMAT_PCM_16_BIT`, `PCM_24_BIT_PACKED`, `PCM_32_BIT`, `PCM_FLOAT`) and channel count. That is the authoritative HAL format. The `device_format` line in the app log comes from `AudioRecordingConfiguration` and is expected to agree, but that is unverified on One UI; record both and note any disagreement.
 
 ## Matrix
 
@@ -34,8 +38,9 @@ In the dumpsys output, find the input (record) thread whose device is the USB in
 | A5 | 48000 | VOICE_RECOGNITION | |
 | A6 | 48000 | MIC | look for AGC: level drifting on a steady tone |
 | S1 | n/a | Samsung Voice Recorder, highest quality | convert with `ffmpeg -i x.m4a x.wav` before analysing |
-| P1 | 48000 | UNPROCESSED, 48V phantom on, 10 min | dropouts, `droppedBlocks`, `device_lost` |
+| P1 | 48000 | UNPROCESSED, 10 min | dropouts, `droppedBlocks`, `device_lost` |
 | P2 | 48000 | UNPROCESSED, cable pulled mid-capture | file must still open and be analysable |
+| P3 (optional) | 48000 | UNPROCESSED, 48V phantom on, 10 min | only if a condenser mic will be used; not required for the gate |
 
 For each case record: HAL format and rate from dumpsys, `routedDevice` from the log, analyzer output, `droppedBlocks`.
 
@@ -56,6 +61,7 @@ For each case record: HAL format and rate from dumpsys, `routedDevice` from the 
 | HAL delivers 16-bit only | Path A cannot beat 16-bit. Go to Path B if 24-bit matters. |
 | 96/192 kHz requested but resampled, and high rates are required | Path B. |
 | A1 and S1 are indistinguishable apart from AAC vs WAV, and lossless is not needed | Stop. Use the stock recorder or any WAV recorder. |
-| Dropouts or device loss with phantom on | Hardware/power issue first: retest with a PD hub before blaming the software path. |
+| Dropouts or device loss in P1 (phantom off) | Check `droppedBlocks` and the log first; if the device itself dropped, retest with a PD hub. |
+| Dropouts only in P3 (phantom on) | Power issue, not a software-path issue: use a PD hub. Does not affect the gate. |
 
 Write the results to `plans/reports/measurement-<date>-path-a-s22-ultra.md` and update `docs/development-roadmap.md`.

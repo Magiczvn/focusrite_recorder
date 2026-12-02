@@ -11,7 +11,8 @@
 ## Key Insights
 - `dumpsys media.audio_flinger` is the authority for HAL format; the analyzer's grid check confirms a 16-bit reduction but cannot prove 24-bit.
 - The Scarlett occupies the USB-C port, so `adb` has to run over Wi-Fi or through a hub.
-- The user must be present: plugging hardware, feeding a test signal and toggling phantom power cannot be automated.
+- The user must be present: plugging hardware, feeding a test signal and pulling the cable cannot be automated.
+- 48V phantom is off by default for the whole matrix (project default, see `CLAUDE.md`).
 
 ## Requirements
 - Functional: every matrix case captured, with dumpsys, log, WAV, analyzer output and spectrogram saved under `captures/`.
@@ -28,7 +29,7 @@ No new code expected. Fixes to the harness found during measurement go back into
 1. Set up wireless debugging; confirm `adb devices` with the Scarlett plugged in.
 2. Run cases A1-A6 with the debug autostart intent; capture dumpsys during each.
 3. Record S1 with Samsung Voice Recorder from the same source; convert and analyse.
-4. Run P1 (phantom on, 10 minutes) and P2 (cable pulled).
+4. Run P1 (10 minutes, phantom off) and P2 (cable pulled). P3 (phantom on) is optional.
 5. Fill the results table; apply the decision table from the protocol.
 6. Write the report, update the roadmap, and replace the assumptions in `CLAUDE.md` with what was measured.
 
