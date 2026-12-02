@@ -28,7 +28,7 @@
 1. UI state model and ViewModel with service binding.
 2. Permission requests with a clear denied state.
 3. Device, rate and source pickers; disable start when no USB input is present.
-4. Live metrics panel; `routing_mismatch` shown as an error banner.
+4. Live metrics panel with the device-side format from `DeviceFormat`; a `RoutingChanged` with `matchesRequested=false` shown as an error banner that clears when routing matches again.
 5. `AutostartRequest`: parse and validate intent extras (whitelisted rates and sources, 1-600 s); ignore entirely in release builds.
 6. `assembleDebug`, `testDebugUnitTest` (extras parsing), `lintDebug`.
 7. With a device: run one capture from the UI and one from the `adb` intent.

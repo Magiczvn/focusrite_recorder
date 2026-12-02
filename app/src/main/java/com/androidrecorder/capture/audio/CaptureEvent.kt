@@ -1,0 +1,54 @@
+package com.androidrecorder.capture.audio
+
+enum class StopReason { REQUESTED, DEVICE_LOST, READ_ERROR, WRITE_ERROR }
+
+/** Emitted by [UsbCaptureEngine]. Delivered on the capture thread or the main thread; handlers must not block. */
+sealed interface CaptureEvent {
+
+    /** Only what was requested and what was chosen. Device-side values arrive in [DeviceFormat]. */
+    data class Started(
+        val requestedDevice: String,
+        val routedDevice: String?,
+        val routedToRequested: Boolean,
+        val requestedRate: Int,
+        val requestedSource: SourceChoice,
+        val sourceUsed: SourceChoice,
+        val unprocessedSupported: Boolean,
+        val bufferFrames: Int,
+    ) : CaptureEvent
+
+    /**
+     * The format the platform reports for the input device side of this recording, which can
+     * differ from the float format the app reads. Sent once, after the first block.
+     */
+    data class DeviceFormat(
+        val sampleRate: Int,
+        val channelCount: Int,
+        val encoding: String,
+        val effects: List<String>,
+        val silenced: Boolean,
+    ) : CaptureEvent
+
+    /** The platform returned no active recording configuration; use dumpsys instead. */
+    data object DeviceFormatUnavailable : CaptureEvent
+
+    /** Sent on every routing change. [matchesRequested] false means audio comes from another device. */
+    data class RoutingChanged(
+        val routedDevice: String?,
+        val matchesRequested: Boolean,
+        val framesWritten: Long,
+    ) : CaptureEvent
+
+    data object DeviceLost : CaptureEvent
+
+    data class ReadError(val code: Int) : CaptureEvent
+
+    data class WriteError(val message: String) : CaptureEvent
+
+    data class Stopped(
+        val reason: StopReason,
+        val frames: Long,
+        val durationMs: Long,
+        val droppedBlocks: Long,
+    ) : CaptureEvent
+}

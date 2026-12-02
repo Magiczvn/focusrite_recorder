@@ -9,6 +9,7 @@
 - `CaptureService` owns the engine so capture survives the screen turning off, and reacts to the interface being unplugged.
 
 ## Key Insights
+- From the Phase 02 review (`plans/reports/code-reviewer-261202-1351-GH-02-phase-02-capture-core.md`): `UsbCaptureEngine.stop()` does not interrupt a blocked read, so always confirm with `join(timeout)` and never start a new capture or treat the file as final when it returns false. Decide here whether losing the requested route stops the capture or only marks it.
 - A `microphone` foreground service can only be started while the app is in the foreground and `RECORD_AUDIO` is granted (Android 14+). Start it from the activity, never from a background trigger.
 - One UI's battery optimisation can still stop the service; the harness reports this rather than trying to defeat it.
 

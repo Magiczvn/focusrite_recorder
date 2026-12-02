@@ -19,7 +19,9 @@ Nothing below has been confirmed on the S22 Ultra. Treat each as a question Phas
 2. Sample rates above 48 kHz reach the app without resampling.
 3. `AudioSource.UNPROCESSED` is supported and is honoured for USB input.
 4. The stock Samsung recorder applies AGC or noise suppression to USB input.
-5. The phone powers the Scarlett with 48V phantom on, without dropouts.
+5. The phone powers the Scarlett without dropouts over a long capture.
+
+**Default hardware condition: 48V phantom power is OFF.** All development, tests and measurements assume phantom off unless a case says otherwise. Phantom-on is an optional extra case, never a prerequisite or a blocker.
 
 ## Toolchain
 
@@ -57,8 +59,8 @@ Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-st
 ## Invariants
 
 - The capture thread never does file I/O, allocation-heavy work or logging per block. It reads and hands off to a bounded queue; a full queue increments `droppedBlocks`, it never blocks.
-- Never record silently from the built-in mic. If `routedDevice` is not the requested USB device, emit `routing_mismatch` and show it in the UI.
-- Every claim about format, sample rate or bit depth comes from `dumpsys` output or `scripts/analyze-wav.py`, never from what the app requested.
+- Never record silently from the built-in mic. If `routedDevice` is not the requested USB device, emit `routing_changed` with `matchesRequested=false` and show it in the UI.
+- Every claim about format, sample rate or bit depth comes from `dumpsys` output, the `device_format` event or `scripts/analyze-wav.py`, never from what the app requested. `AudioRecord.getSampleRate()` returns the requested value and proves nothing.
 - WAV headers are rewritten periodically so a killed process leaves a readable file.
 - No `INTERNET` permission. No storage permissions; files go through MediaStore.
 - Debug-only automation hooks (intent extras that start a capture) must be gated on `BuildConfig.DEBUG`.

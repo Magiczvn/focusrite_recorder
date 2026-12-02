@@ -5,7 +5,7 @@
 
 ## Overview
 - Priority: P0
-- Status: Not started
+- Status: Complete (2026-12-02). Independently reviewed; 10 of 11 findings fixed (report in `plans/reports/`). Verified on the JVM only: 20 unit tests, lint with 0 errors, writer output cross-checked with `scripts/analyze-wav.py` and ffmpeg. `UsbCaptureEngine`, `UsbInputDevices` and `RecordingStore` compile but have not run on a device.
 - The `audio/` and `storage/` packages: device discovery, capture engine, WAV writer, level meter, events.
 
 ## Key Insights
@@ -35,14 +35,14 @@
 8. `assembleDebug`, `testDebugUnitTest`, `lintDebug`.
 
 ## Todo List
-- [ ] Config and event types
-- [ ] Device discovery
-- [ ] WAV writer with periodic header rewrite
-- [ ] Level meter
-- [ ] Capture engine with routing verification
-- [ ] MediaStore store
-- [ ] Unit tests green
-- [ ] Output of a JVM-written WAV passes `scripts/analyze-wav.py` (`header_ok=yes`)
+- [x] Config and event types
+- [x] Device discovery
+- [x] WAV writer with periodic header rewrite
+- [x] Level meter
+- [x] Capture engine with routing verification
+- [x] MediaStore store
+- [x] Unit tests green
+- [x] Output of a JVM-written WAV passes `scripts/analyze-wav.py` (`header_ok=yes`)
 
 ## Success Criteria
 Unit tests pass; a WAV produced by the writer in a test is parsed correctly by `scripts/analyze-wav.py` and by `ffmpeg -i`.

@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -34,6 +36,20 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    // Results go to the console so they can be read without opening the report files.
+    testOptions {
+        unitTests.all {
+            it.testLogging {
+                events("passed", "failed", "skipped")
+                exceptionFormat = TestExceptionFormat.FULL
+            }
+        }
+    }
+
+    lint {
+        textReport = true
     }
 }
 
