@@ -1,32 +1,140 @@
 package com.androidrecorder.capture
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.app.NotificationManagerCompat
+import com.androidrecorder.capture.ui.AutostartRequest
+import com.androidrecorder.capture.ui.DiagnosticsActions
+import com.androidrecorder.capture.ui.DiagnosticsScreen
+import com.androidrecorder.capture.ui.DiagnosticsViewModel
+import com.androidrecorder.capture.ui.PermissionState
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: DiagnosticsViewModel by viewModels()
+    private var recordAudioBlocked = false
+
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            // Denied without a rationale right after asking means "don't ask again": the dialog will not show again.
+            recordAudioBlocked = !isGranted(Manifest.permission.RECORD_AUDIO) &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+            refreshPermissions()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val actions = DiagnosticsActions(
+            onGrantPermissions = ::onGrantPermissions,
+            onSelectDevice = viewModel::selectDevice,
+            onSelectRate = viewModel::selectRate,
+            onSelectSource = viewModel::selectSource,
+            onStart = viewModel::start,
+            onStop = viewModel::stop,
+        )
         setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        text = stringResource(R.string.scaffold_placeholder),
-                        modifier = Modifier
-                            .safeDrawingPadding()
-                            .padding(24.dp),
-                    )
+                Surface {
+                    val state by viewModel.uiState.collectAsState()
+                    DiagnosticsScreen(state, actions)
                 }
             }
         }
+        refreshPermissions()
+        // On recreation the launch intent is the same one: do not prompt or autostart a second time.
+        if (savedInstanceState == null) {
+            if (!isGranted(Manifest.permission.RECORD_AUDIO)) requestPermissions()
+            handleAutostart(intent)
+        }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAutostart(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.setInForeground(true)
+    }
+
+    override fun onStop() {
+        viewModel.setInForeground(false)
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissions()
+    }
+
+    private fun handleAutostart(intent: Intent) {
+        // Release builds never read the extras: the activity is exported and they come from any app.
+        if (!BuildConfig.DEBUG) return
+        // Reopening from Recents replays the original launch intent.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val request = runCatching { intent.toAutostartRequest() }
+            .getOrElse { AutostartRequest.Rejected("unreadable extras: ${it.javaClass.simpleName}") }
+        when (request) {
+            AutostartRequest.None -> Unit
+            is AutostartRequest.Rejected -> viewModel.reportAutostartRejected(request.reason)
+            is AutostartRequest.Valid -> viewModel.autostart(request)
+        }
+    }
+
+    private fun Intent.toAutostartRequest(): AutostartRequest = AutostartRequest.parse(
+        isDebugBuild = BuildConfig.DEBUG,
+        autostart = getBooleanExtra(AutostartRequest.EXTRA_AUTOSTART, false),
+        rate = intExtraOrNull(AutostartRequest.EXTRA_RATE),
+        source = getStringExtra(AutostartRequest.EXTRA_SOURCE),
+        seconds = intExtraOrNull(AutostartRequest.EXTRA_SECONDS),
+        deviceId = intExtraOrNull(AutostartRequest.EXTRA_DEVICE_ID),
+    )
+
+    private fun Intent.intExtraOrNull(name: String): Int? = if (hasExtra(name)) getIntExtra(name, 0) else null
+
+    private fun onGrantPermissions() {
+        if (recordAudioBlocked) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } else {
+            requestPermissions()
+        }
+    }
+
+    private fun requestPermissions() {
+        val permissions = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissionLauncher.launch(permissions.toTypedArray())
+    }
+
+    private fun refreshPermissions() {
+        val recordAudio = isGranted(Manifest.permission.RECORD_AUDIO)
+        if (recordAudio) recordAudioBlocked = false
+        viewModel.setPermissions(
+            PermissionState(
+                recordAudio = recordAudio,
+                // Covers both the runtime permission (API 33+) and notifications switched off in settings.
+                notifications = NotificationManagerCompat.from(this).areNotificationsEnabled(),
+                recordAudioBlocked = recordAudioBlocked,
+            ),
+        )
+    }
+
+    private fun isGranted(permission: String): Boolean =
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 }

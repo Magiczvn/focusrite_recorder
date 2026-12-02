@@ -45,10 +45,12 @@ sealed interface CaptureEvent {
 
     data class WriteError(val message: String) : CaptureEvent
 
+    /** [writerFailure] is set when the file could not be completely written or finalised. */
     data class Stopped(
         val reason: StopReason,
         val frames: Long,
         val durationMs: Long,
         val droppedBlocks: Long,
+        val writerFailure: String? = null,
     ) : CaptureEvent
 }

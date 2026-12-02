@@ -37,25 +37,20 @@ class CaptureService : Service() {
 
     private val binder = LocalBinder()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val metrics = MetricsPublisher(mainHandler)
     private lateinit var devices: UsbInputDevices
     private lateinit var engine: UsbCaptureEngine
     private lateinit var store: RecordingStore
-    private var writer: WavFloatWriter? = null
-    private var meter: LevelMeter? = null
     private var deviceWatch: AutoCloseable? = null
     private var requestedDeviceId = NO_DEVICE
+    private var maxDurationMs: Long? = null
     private var destroyed = false
-
-    private val metricsTicker = object : Runnable {
-        override fun run() {
-            publishMetrics()
-            mainHandler.postDelayed(this, METRICS_INTERVAL_MS)
-        }
-    }
 
     private val stopWatchdog = Runnable {
         if (engine.isRunning) markStopTimedOut("watchdog", STOP_TIMEOUT_MS)
     }
+
+    private val timeLimitStop = Runnable { stopCapture(StopCause.TIME_LIMIT) }
 
     override fun onCreate() {
         super.onCreate()
@@ -76,8 +71,9 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         destroyed = true
-        mainHandler.removeCallbacks(metricsTicker)
+        metrics.stop()
         mainHandler.removeCallbacks(stopWatchdog)
+        mainHandler.removeCallbacks(timeLimitStop)
         deviceWatch?.close()
         if (engine.isRunning) {
             engine.stop()
@@ -89,7 +85,12 @@ class CaptureService : Service() {
 
     fun usbInputs(): List<UsbInputDevice> = devices.list()
 
-    fun startCapture(deviceId: Int, config: CaptureConfig) {
+    /**
+     * With [maxDurationMs] the service stops the capture itself, counted from the moment audio starts
+     * flowing ([CaptureEvent.Started]), so it ends even if no client is bound.
+     */
+    fun startCapture(deviceId: Int, config: CaptureConfig, maxDurationMs: Long? = null) {
+        require(maxDurationMs == null || maxDurationMs > 0) { "maxDurationMs must be positive, was $maxDurationMs" }
         val current = CaptureState.status.value
         if (current.isActive || engine.isRunning) {
             CaptureLog.line("start_refused", "phase" to current.phase, "engineRunning" to engine.isRunning)
@@ -101,26 +102,26 @@ class CaptureService : Service() {
         val device = devices.find(deviceId) ?: return fail("the selected USB input is no longer attached")
 
         CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING) }
-        CaptureState.setMetrics(CaptureMetrics())
         if (!enterForeground()) return
         val target = beginEngine(device, config) ?: return
 
         // From here the engine owns the writer: failures must go through stopCapture, never close it.
         requestedDeviceId = deviceId
+        this.maxDurationMs = maxDurationMs
         CaptureState.update { it.copy(filePath = target.relativePath) }
-        CaptureLog.line("capture_file", "path" to target.relativePath)
+        CaptureLog.line("capture_file", "path" to target.relativePath, "maxDurationMs" to maxDurationMs)
         deviceWatch = runCatching { devices.observe(mainHandler, ::onDevicesChanged) }
             .onFailure { CaptureLog.line("device_watch_failed", "message" to it.message) }
             .getOrNull()
-        mainHandler.postDelayed(metricsTicker, METRICS_INTERVAL_MS)
     }
 
-    /** Asks the capture to stop. The file is final only once the phase becomes FINISHED. */
+    /** Asks the capture to stop. The file is final only once [CaptureStatus.fileIsFinal] says so. */
     fun stopCapture(cause: StopCause = StopCause.USER) {
         val phase = CaptureState.status.value.phase
         if (phase != CapturePhase.STARTING && phase != CapturePhase.RECORDING) return
         CaptureLog.line("stop_requested", "cause" to cause)
         CaptureState.update { it.copy(phase = CapturePhase.STOPPING, stopCause = cause) }
+        mainHandler.removeCallbacks(timeLimitStop)
         engine.stop()
         mainHandler.postDelayed(stopWatchdog, STOP_TIMEOUT_MS)
     }
@@ -137,8 +138,7 @@ class CaptureService : Service() {
             newWriter = createdWriter
             val newMeter = LevelMeter(CaptureConfig.CHANNEL_COUNT)
             engine.start(device, config, createdWriter, newMeter)
-            writer = createdWriter
-            meter = newMeter
+            metrics.start(createdWriter, newMeter)
             return created
         } catch (e: Exception) {
             // The engine only takes ownership of the writer when start() returns normally.
@@ -155,7 +155,13 @@ class CaptureService : Service() {
         CaptureState.update { it.reduce(event) }
         if (destroyed) return
         CaptureState.status.value.stopCauseFor(event)?.let(::stopCapture)
-        if (event is CaptureEvent.Stopped) finishCapture()
+        when (event) {
+            is CaptureEvent.Started -> maxDurationMs?.let { limit ->
+                if (CaptureState.status.value.phase == CapturePhase.RECORDING) mainHandler.postDelayed(timeLimitStop, limit)
+            }
+            is CaptureEvent.Stopped -> finishCapture()
+            else -> Unit
+        }
     }
 
     private fun onDevicesChanged(inputs: List<UsbInputDevice>) {
@@ -163,23 +169,14 @@ class CaptureService : Service() {
     }
 
     private fun finishCapture() {
-        mainHandler.removeCallbacks(metricsTicker)
         mainHandler.removeCallbacks(stopWatchdog)
-        publishMetrics()
+        mainHandler.removeCallbacks(timeLimitStop)
+        metrics.stop()
         deviceWatch?.close()
         deviceWatch = null
-        writer = null
-        meter = null
         requestedDeviceId = NO_DEVICE
+        maxDurationMs = null
         leaveForeground()
-    }
-
-    private fun publishMetrics() {
-        val currentWriter = writer ?: return
-        val levels = meter?.snapshot() ?: return
-        CaptureState.setMetrics(
-            CaptureMetrics(levels.peaks, levels.clipCounts, currentWriter.framesWritten, currentWriter.droppedBlocks),
-        )
     }
 
     private fun markStopTimedOut(at: String, timeoutMs: Long) {
@@ -211,7 +208,6 @@ class CaptureService : Service() {
     companion object {
         const val ACTION_STOP = "com.androidrecorder.capture.action.STOP"
         private const val NO_DEVICE = -1
-        private const val METRICS_INTERVAL_MS = 100L
         private const val STOP_TIMEOUT_MS = 3_000L
         private const val DESTROY_JOIN_MS = 1_000L
     }

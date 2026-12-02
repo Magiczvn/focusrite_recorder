@@ -27,7 +27,9 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | `service/CaptureState` | Process-scoped `StateFlow`s for status and metrics; outlives the service instance | Main |
 | `service/CaptureStatus` | Status model and pure reducer over `CaptureEvent`; decides when a route change must stop the capture | n/a |
 | `storage/RecordingStore` | Create the MediaStore entry under `Recordings/UsbCapture`, return a read-write `FileChannel` | Caller's thread |
-| `ui/DiagnosticsViewModel` | Collect service state into UI state | Main |
+| `ui/DiagnosticsViewModel` | Bind to the service for commands, merge `CaptureState`, device list, selections and permissions into UI state, run pending autostart | Main |
+| `ui/AutostartRequest`, `ui/AutostartPolicy` | Parse debug launch extras; decide wait / start / drop for a pending request (pure) | n/a |
+| `service/MetricsPublisher` | Poll meter and writer every 100 ms into `CaptureState` | Main |
 | `ui/DiagnosticsScreen` | Device picker, requested rate/source, start/stop, reported vs requested format, routed device, peaks, dropped blocks | Main (Compose) |
 
 ## Key behaviours
@@ -37,6 +39,7 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 - **Stereo only:** the harness always requests 2 channels. A mono request on a 2-input interface would be a framework downmix of both inputs.
 - **Sessions:** a new capture cannot start until the previous capture thread has exited; `join` reports that.
 - **Device loss:** `ERROR_DEAD_OBJECT` ends the capture with `device_lost`; a detach callback or a route change to another known device makes the service stop it with `stop_requested cause=DEVICE_DETACHED|ROUTE_MISMATCH`. Either way the header is finalised. An unknown (null) route only sets a warning.
+- **File state:** `CaptureStatus.fileIsFinal` is true only in phase `FINISHED` with no stop timeout, no `WRITE_ERROR` and no `writerFailure` on `Stopped`.
 - **Stop confirmation:** a stop is confirmed by the `Stopped` event (phase `FINISHED`). If the capture thread has not exited after 3 s the status carries `stopTimedOut` and the file must not be treated as final.
 - **Crash safety:** header rewritten every 2 s with a positional write. The MediaStore entry is not created with `IS_PENDING`, so a file from a killed process stays visible and pullable.
 - **4 GB limit:** float32 stereo at 48 kHz is about 1.4 GB/hour. At the WAV limit the writer stops with `WavSizeLimitException`, the engine reports `WriteError` and the capture ends with a valid file; file rotation is out of scope until after the Phase 05 gate.

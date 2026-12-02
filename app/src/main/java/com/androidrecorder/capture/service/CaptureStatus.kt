@@ -1,11 +1,12 @@
 package com.androidrecorder.capture.service
 
 import com.androidrecorder.capture.audio.CaptureEvent
+import com.androidrecorder.capture.audio.StopReason
 
 enum class CapturePhase { IDLE, STARTING, RECORDING, STOPPING, FINISHED, FAILED }
 
 /** Why the service asked the engine to stop. Null when the engine ended on its own (see [CaptureStatus.error]). */
-enum class StopCause { USER, DEVICE_DETACHED, ROUTE_MISMATCH }
+enum class StopCause { USER, TIME_LIMIT, DEVICE_DETACHED, ROUTE_MISMATCH }
 
 /**
  * What the service knows about the current or last capture. Requested values live in [started];
@@ -29,6 +30,11 @@ data class CaptureStatus(
 ) {
     val isActive: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING || phase == CapturePhase.STOPPING
+
+    /** The WAV is complete: the thread confirmed the stop and nothing failed while writing or finalising it. */
+    val fileIsFinal: Boolean
+        get() = phase == CapturePhase.FINISHED && !stopTimedOut &&
+            stopped?.reason != StopReason.WRITE_ERROR && stopped?.writerFailure == null
 
     private val isCapturing: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING

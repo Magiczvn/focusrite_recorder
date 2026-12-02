@@ -120,6 +120,21 @@ class CaptureStatusTest {
     }
 
     @Test
+    fun fileIsFinalOnlyAfterAConfirmedStopWithNoWriteFailure() {
+        assertFalse(recording.fileIsFinal)
+        assertTrue(recording.reduce(stopped).fileIsFinal)
+
+        val writeError = recording.reduce(stopped.copy(reason = StopReason.WRITE_ERROR))
+        assertFalse(writeError.fileIsFinal)
+
+        val headerFailed = recording.reduce(stopped.copy(writerFailure = "No space left on device"))
+        assertFalse(headerFailed.fileIsFinal)
+
+        val stillTimedOut = recording.reduce(stopped).copy(stopTimedOut = true)
+        assertFalse(stillTimedOut.fileIsFinal)
+    }
+
+    @Test
     fun errorsAreRecordedWithoutEndingTheCaptureEarly() {
         assertEquals("audio read failed with code -3", recording.reduce(CaptureEvent.ReadError(-3)).error)
         assertEquals("the input device stopped responding", recording.reduce(CaptureEvent.DeviceLost).error)

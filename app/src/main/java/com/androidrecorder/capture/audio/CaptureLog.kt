@@ -53,6 +53,7 @@ object CaptureLog {
             "frames" to event.frames,
             "durationMs" to event.durationMs,
             "droppedBlocks" to event.droppedBlocks,
+            "writerFailure" to event.writerFailure,
         )
     }
 

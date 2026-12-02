@@ -12,9 +12,12 @@ Purpose: decide with measurements whether Path A is good enough on the S22 Ultra
 
 ## Per-capture procedure
 
+Keep the phone unlocked with the screen on: an autostart request waits at most 10 s for the app to be in the foreground and is then dropped. A debug build is required (`.\gradlew.bat installDebug`).
+
+
 ```powershell
 adb logcat -c
-# start a capture in the app (or the debug autostart intent from Phase 04), 10 s
+adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10
 adb shell dumpsys media.audio_flinger > captures\dumpsys-<case>.txt     # while recording
 adb logcat -d -s UsbCapture:* > captures\log-<case>.txt
 adb pull /sdcard/Recordings/UsbCapture/<file>.wav captures\

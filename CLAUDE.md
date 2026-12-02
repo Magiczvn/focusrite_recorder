@@ -63,7 +63,8 @@ Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-st
 - Every claim about format, sample rate or bit depth comes from `dumpsys` output, the `device_format` event or `scripts/analyze-wav.py`, never from what the app requested. `AudioRecord.getSampleRate()` returns the requested value and proves nothing.
 - WAV headers are rewritten periodically so a killed process leaves a readable file.
 - No `INTERNET` permission. No storage permissions; files go through MediaStore.
-- Debug-only automation hooks (intent extras that start a capture) must be gated on `BuildConfig.DEBUG`.
+- Debug-only automation hooks (intent extras that start a capture) must be gated on `BuildConfig.DEBUG` before any extra is read, and must not fire on reopen from Recents.
+- A file is final only when `CaptureStatus.fileIsFinal` says so; never infer it from the phase alone.
 
 ## Verifying on the device
 

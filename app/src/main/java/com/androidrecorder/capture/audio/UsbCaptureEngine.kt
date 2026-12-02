@@ -136,7 +136,8 @@ class UsbCaptureEngine(
             runCatching { record.release() }
             runCatching { writer.close() }
             val durationMs = (System.nanoTime() - startNanos) / 1_000_000
-            onEvent(CaptureEvent.Stopped(reason, writer.framesWritten, durationMs, writer.droppedBlocks))
+            val writerFailure = writer.failure?.let { it.message ?: it.javaClass.simpleName }
+            onEvent(CaptureEvent.Stopped(reason, writer.framesWritten, durationMs, writer.droppedBlocks, writerFailure))
         }
     }
 

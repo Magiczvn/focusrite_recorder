@@ -1,0 +1,59 @@
+package com.androidrecorder.capture.ui
+
+import com.androidrecorder.capture.audio.CaptureConfig
+import com.androidrecorder.capture.audio.SourceChoice
+
+/**
+ * A timed capture requested through launch-intent extras, for driving the measurement matrix from adb:
+ *
+ * `adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10`
+ *
+ * Honoured only in debug builds. The launcher activity is exported, so in a release build any app
+ * could otherwise start a recording.
+ */
+sealed interface AutostartRequest {
+    data object None : AutostartRequest
+
+    data class Rejected(val reason: String) : AutostartRequest
+
+    data class Valid(
+        val sampleRate: Int,
+        val source: SourceChoice,
+        val seconds: Int,
+        val deviceId: Int?,
+    ) : AutostartRequest
+
+    companion object {
+        const val EXTRA_AUTOSTART = "autostart"
+        const val EXTRA_RATE = "rate"
+        const val EXTRA_SOURCE = "source"
+        const val EXTRA_SECONDS = "seconds"
+        const val EXTRA_DEVICE_ID = "deviceId"
+        const val MAX_SECONDS = 600
+
+        /** Absent extras are passed as null. Type mismatches arrive as the getter's default (0 or null). */
+        fun parse(
+            isDebugBuild: Boolean,
+            autostart: Boolean,
+            rate: Int?,
+            source: String?,
+            seconds: Int?,
+            deviceId: Int?,
+        ): AutostartRequest {
+            if (!isDebugBuild || !autostart) return None
+            if (rate == null || rate !in CaptureConfig.SUPPORTED_RATES) {
+                return Rejected("rate must be an int extra (--ei) in ${CaptureConfig.SUPPORTED_RATES}, was $rate")
+            }
+            if (seconds == null || seconds !in 1..MAX_SECONDS) {
+                return Rejected("seconds must be an int extra (--ei) in 1..$MAX_SECONDS, was $seconds")
+            }
+            val sourceChoice = if (source == null) {
+                SourceChoice.AUTO
+            } else {
+                SourceChoice.entries.firstOrNull { it.name.equals(source.trim(), ignoreCase = true) }
+                    ?: return Rejected("source must be one of ${SourceChoice.entries.map { it.name.lowercase() }}, was \"$source\"")
+            }
+            return Valid(rate, sourceChoice, seconds, deviceId)
+        }
+    }
+}

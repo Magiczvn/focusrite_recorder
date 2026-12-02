@@ -50,7 +50,7 @@ class CaptureLogTest {
             CaptureLog.format(CaptureEvent.RoutingChanged("Built-in mic (type=15 id=7)", false, 4_800)),
         )
         assertEquals(
-            "capture_stopped reason=DEVICE_LOST frames=480000 durationMs=10000 droppedBlocks=2",
+            "capture_stopped reason=DEVICE_LOST frames=480000 durationMs=10000 droppedBlocks=2 writerFailure=null",
             CaptureLog.format(CaptureEvent.Stopped(StopReason.DEVICE_LOST, 480_000, 10_000, 2)),
         )
     }
