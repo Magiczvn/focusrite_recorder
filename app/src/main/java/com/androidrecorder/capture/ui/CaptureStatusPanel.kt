@@ -46,6 +46,10 @@ fun CaptureStatusPanel(state: DiagnosticsUiState) {
     }
     started?.let {
         Field("Source", "requested ${it.requestedSource.name.lowercase()}, used ${it.sourceUsed.name.lowercase()}")
+        Field(
+            "Requested encoding",
+            "${it.requestedEncoding.name.lowercase()}, ${it.requestedLayout.name.lowercase()} channels (file is float32)",
+        )
         Field("UNPROCESSED supported", if (it.unprocessedSupported) "yes" else "no")
         Field("Requested device", it.requestedDevice)
     }

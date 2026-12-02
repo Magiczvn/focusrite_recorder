@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Captures float PCM from one USB input through [AudioRecord].
+ * Captures PCM from one USB input through [AudioRecord] and hands it on as float.
  *
  * The read loop only reads, meters and hands blocks to the writer queue. Once [start] returns
  * normally the engine owns the [WavFloatWriter] and closes it when the loop ends; if [start]
@@ -26,6 +26,9 @@ class UsbCaptureEngine(
 ) {
     private class Session {
         val stopRequested = AtomicBoolean(false)
+
+        /** Set once the platform routes this record to another known device; later blocks are not ours. */
+        val routedAway = AtomicBoolean(false)
         lateinit var thread: Thread
     }
 
@@ -42,17 +45,20 @@ class UsbCaptureEngine(
             val opened = CaptureRecordFactory.open(audioManager, device, config)
             val record = opened.record
             try {
+                val next = Session()
                 val routingListener = AudioRouting.OnRoutingChangedListener { routing ->
                     val routed = routing.routedDevice
+                    // One UI reroutes to the built-in mic on unplug instead of failing the read.
+                    // Set before the event so the read loop drops the first foreign block.
+                    if (routed != null && routed.id != device.id) next.routedAway.set(true)
                     onEvent(CaptureEvent.RoutingChanged(routed?.describe(), routed?.id == device.id, writer.framesWritten))
                 }
                 record.addOnRoutingChangedListener(routingListener, Handler(Looper.getMainLooper()))
                 record.startRecording()
                 check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "AudioRecord did not start recording" }
 
-                val next = Session()
                 next.thread = thread(start = false, name = "usb-capture") {
-                    readLoop(next, opened, routingListener, writer, meter)
+                    readLoop(next, opened, config.encoding, routingListener, writer, meter)
                 }
                 writer.start()
                 val routed = record.routedDevice
@@ -63,9 +69,11 @@ class UsbCaptureEngine(
                         routedToRequested = routed?.id == device.id,
                         requestedRate = config.sampleRate,
                         requestedSource = config.source,
+                        requestedEncoding = config.encoding,
+                        requestedLayout = config.layout,
                         sourceUsed = opened.sourceUsed,
                         unprocessedSupported = opened.unprocessedSupported,
-                        bufferFrames = opened.bufferFloats / CaptureConfig.CHANNEL_COUNT,
+                        bufferFrames = opened.bufferSamples / CaptureConfig.CHANNEL_COUNT,
                     ),
                 )
                 next.thread.start()
@@ -92,20 +100,26 @@ class UsbCaptureEngine(
     private fun readLoop(
         session: Session,
         opened: OpenedRecord,
+        encoding: CaptureEncoding,
         routingListener: AudioRouting.OnRoutingChangedListener,
         writer: WavFloatWriter,
         meter: LevelMeter,
     ) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val record = opened.record
-        val buffer = FloatArray(opened.bufferFloats)
+        val reader = PcmBlockReader(encoding, opened.bufferSamples, CaptureConfig.CHANNEL_COUNT)
+        val buffer = reader.out
         val startNanos = System.nanoTime()
         var reason = StopReason.REQUESTED
         var deviceFormatReported = false
         try {
             while (!session.stopRequested.get()) {
-                val count = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
-                if (count > 0) {
+                val count = reader.read(record)
+                if (count > 0 && session.routedAway.get()) {
+                    // Audio from another device (e.g. the built-in mic) never reaches the file; the
+                    // service stops the capture on the RoutingChanged event.
+                    continue
+                } else if (count > 0) {
                     meter.process(buffer, count)
                     writer.offer(buffer, count)
                     if (!deviceFormatReported) {

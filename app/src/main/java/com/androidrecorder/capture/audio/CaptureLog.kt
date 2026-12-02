@@ -25,6 +25,8 @@ object CaptureLog {
             "routedToRequested" to event.routedToRequested,
             "requestedRate" to event.requestedRate,
             "requestedSource" to event.requestedSource,
+            "requestedEncoding" to event.requestedEncoding,
+            "requestedLayout" to event.requestedLayout,
             "sourceUsed" to event.sourceUsed,
             "unprocessedSupported" to event.unprocessedSupported,
             "bufferFrames" to event.bufferFrames,

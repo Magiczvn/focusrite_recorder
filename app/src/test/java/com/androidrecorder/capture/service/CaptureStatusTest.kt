@@ -1,6 +1,8 @@
 package com.androidrecorder.capture.service
 
+import com.androidrecorder.capture.audio.CaptureEncoding
 import com.androidrecorder.capture.audio.CaptureEvent
+import com.androidrecorder.capture.audio.ChannelLayout
 import com.androidrecorder.capture.audio.SourceChoice
 import com.androidrecorder.capture.audio.StopReason
 import org.junit.Assert.assertEquals
@@ -18,6 +20,8 @@ class CaptureStatusTest {
         routedToRequested = true,
         requestedRate = 48_000,
         requestedSource = SourceChoice.AUTO,
+        requestedEncoding = CaptureEncoding.FLOAT,
+        requestedLayout = ChannelLayout.STEREO,
         sourceUsed = SourceChoice.UNPROCESSED,
         unprocessedSupported = true,
         bufferFrames = 3_840,

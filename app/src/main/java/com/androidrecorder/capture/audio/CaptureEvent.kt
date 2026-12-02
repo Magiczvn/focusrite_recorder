@@ -12,6 +12,8 @@ sealed interface CaptureEvent {
         val routedToRequested: Boolean,
         val requestedRate: Int,
         val requestedSource: SourceChoice,
+        val requestedEncoding: CaptureEncoding,
+        val requestedLayout: ChannelLayout,
         val sourceUsed: SourceChoice,
         val unprocessedSupported: Boolean,
         val bufferFrames: Int,
