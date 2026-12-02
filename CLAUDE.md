@@ -5,21 +5,25 @@ Reference hardware: Focusrite Scarlett Solo 4th Gen (UAC2, 2 in: ch1 mic XLR, ch
 
 ## Current decision
 
-- **Path A (active):** capture through the Android audio stack with `AudioRecord`, raw source, lossless float WAV.
-- **Path B (deferred):** userspace UAC2 driver over libusb, bypassing the Android stack. Only start it if the Phase 05 measurement says Path A is insufficient. Do not write NDK/libusb code before that gate.
-- The first deliverable is a **measurement harness**, not a finished recorder: one screen that records and reports what the device actually delivered. No recordings list, playback, FLAC export or channel splitting until the gate is passed.
+**Phase 05 gate (2026-12-02):** Path A is viable as a clean 16-bit/48 kHz two-channel recorder. The HAL gives apps at most 16-bit/48 kHz on this phone.
 
-Active plan: `plans/261202-1303-usb-capture-harness-app/plan.md`. Work one phase at a time and tick its todo list.
+- **Path A (chosen 2026-12-02):** capture through the Android audio stack with `AudioRecord`, UNPROCESSED source, lossless WAV. Milestone 2 turns the harness into a full recorder.
+- **Path B (deferred, may be revisited):** userspace UAC2 driver over usbdevfs/libusb for 24-bit or native high rates. The user decided to stay on Path A for now. Do not write NDK code unless the user reopens this. Prerequisites if it is reopened: move the project to a path without spaces, install NDK and CMake.
+- The measurement harness (Milestone 1) is complete; keep the diagnostics screen as a secondary screen.
 
-## Unverified assumptions (measure, do not assert)
+Active plan: `plans/261202-1925-path-a-full-recorder/plan.md` (Milestone 2). Milestone 1 plan: `plans/261202-1303-usb-capture-harness-app/plan.md`. Work one phase at a time and tick its todo list.
 
-Nothing below has been confirmed on the S22 Ultra. Treat each as a question Phase 05 answers.
+## Assumptions and what Phase 05 measured
 
-1. The Samsung USB HAL delivers more than 16-bit on capture.
-2. Sample rates above 48 kHz reach the app without resampling.
-3. `AudioSource.UNPROCESSED` is supported and is honoured for USB input.
-4. The stock Samsung recorder applies AGC or noise suppression to USB input.
-5. The phone powers the Scarlett without dropouts over a long capture.
+Measured 2026-12-02 on SM-S908E, Android 16, One UI 8 (`plans/reports/measurement-261202-1830-GH-04-path-a-s22-ultra.md`):
+
+1. **No:** the HAL does not deliver more than 16-bit to the app. Audio policy always opens `primary input` (PCM_16, at most 48 kHz) for app `AudioRecord`s. That held for float, PCM_32 and PCM_24_PACKED requests, and for stereo and index channel masks. A `hifi_input` port (PCM_32, 44.1 to 192 kHz) exists and exactly matches those requests, but it is never opened.
+2. **No:** rates above 48 kHz are not delivered natively. 96 and 192 kHz requests run the HAL at 48 kHz and are upsampled.
+3. **Partly:** UNPROCESSED is not advertised by the platform. It is accepted and routes to USB, with no processing visible.
+4. **The stock recorder processes and degrades USB input.** It uses the MIC source (DC removed), downmixes both inputs to mono and encodes AAC. AGC could not be assessed without a steady tone.
+5. **Yes:** the phone powers the Scarlett for 10 minutes with phantom off. No drops, no device loss.
+
+If the Scarlett is plugged in but missing from `dumpsys media.audio_policy`, reboot the phone (see the report).
 
 **Default hardware condition: 48V phantom power is OFF.** All development, tests and measurements assume phantom off unless a case says otherwise. Phantom-on is an optional extra case, never a prerequisite or a blocker.
 

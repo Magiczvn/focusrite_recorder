@@ -18,7 +18,7 @@ Recordings list, playback, mono split, file rotation, FLAC, monitoring, any NDK/
 | 02 | Capture core and WAV writer | Complete (JVM-verified; device code unrun) | [phase-02](phase-02-capture-core-and-wav-writer.md) |
 | 03 | Foreground service and device lifecycle | Code complete; device check pending | [phase-03](phase-03-foreground-service-and-device-lifecycle.md) |
 | 04 | Diagnostics UI and debug automation | Code complete; device check pending | [phase-04](phase-04-diagnostics-ui-and-debug-automation.md) |
-| 05 | On-device measurement and Path A/B gate | Not started | [phase-05](phase-05-on-device-measurement-and-path-gate.md) |
+| 05 | On-device measurement and Path A/B gate | Complete | [phase-05](phase-05-on-device-measurement-and-path-gate.md) |
 
 Phases are sequential; each depends on the previous one.
 

@@ -17,7 +17,8 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | Component | Responsibility | Threading |
 |---|---|---|
 | `audio/UsbInputDevices` | Enumerate USB inputs (`TYPE_USB_DEVICE`, `TYPE_USB_HEADSET`), expose supported rates/channels/encodings, register `AudioDeviceCallback` for attach/detach | Main |
-| `audio/CaptureRecordFactory` | Build the stereo float `AudioRecord`, resolve the source, size the buffer, pin the device | Caller's thread |
+| `audio/CaptureRecordFactory` | Build the 2-channel `AudioRecord` in the configured encoding (float, PCM_32, PCM_24_PACKED) and layout (stereo or index mask), resolve the source, size the buffer, pin the device | Caller's thread |
+| `audio/PcmBlockReader` | Read one block and expose it as float; integer encodings are converted in preallocated buffers (`PcmConversion`, pure) | Capture thread |
 | `audio/UsbCaptureEngine` | One capture session at a time: routing listener, read loop, device-format query, emit `CaptureEvent`s | Own thread, `THREAD_PRIORITY_URGENT_AUDIO` |
 | `audio/WavFloatWriter` | Bounded queue to a `FileChannel`, periodic header rewrite, counts dropped blocks | Own thread |
 | `audio/LevelMeter` | Peak per channel per block, clip counter | Called on capture thread, lock-free publish |
@@ -43,6 +44,7 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 - **Stop confirmation:** a stop is confirmed by the `Stopped` event (phase `FINISHED`). If the capture thread has not exited after 3 s the status carries `stopTimedOut` and the file must not be treated as final.
 - **Crash safety:** header rewritten every 2 s with a positional write. The MediaStore entry is not created with `IS_PENDING`, so a file from a killed process stays visible and pullable.
 - **4 GB limit:** float32 stereo at 48 kHz is about 1.4 GB/hour. At the WAV limit the writer stops with `WavSizeLimitException`, the engine reports `WriteError` and the capture ends with a valid file; file rotation is out of scope until after the Phase 05 gate.
+- **Route leaving the USB input:** One UI reroutes an open `AudioRecord` to the built-in mic on unplug instead of returning `ERROR_DEAD_OBJECT`. The routing listener marks the session `routedAway`; the read loop discards blocks from then on, and the service stops on the `RoutingChanged` or detach event.
 - **Writer ownership:** once `UsbCaptureEngine.start` returns, the engine owns the `WavFloatWriter` and closes it when the read loop ends. If `start` throws, the caller closes it.
 
 ## Observability

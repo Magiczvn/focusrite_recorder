@@ -13,13 +13,23 @@ Plan: `plans/261202-1303-usb-capture-harness-app/plan.md`
 | 02 Capture core and WAV writer | Complete | 2026-12-02; writer and meter unit-tested, engine/device/MediaStore code compiled only |
 | 03 Foreground service and device lifecycle | Code complete | 2026-12-02; builds, 36 JVM tests pass, reviewed. Never run on a phone: device check pending |
 | 04 Diagnostics UI and debug automation | Code complete | 2026-12-02; builds, 62 JVM tests pass, reviewed. Never run on a phone: device check pending |
-| 05 On-device measurement and Path A/B gate | Not started | Needs the S22 Ultra and Scarlett attached |
+| 05 On-device measurement and Path A/B gate | Complete | 2026-12-02: Path A viable at 16-bit/48 kHz (HAL limit for apps); P1 and P2 pass after the reroute fix; the stock recorder is mono AAC. Phase 03-04 device checks covered by the matrix. Path B only if 24-bit is required. `plans/reports/measurement-261202-1830-GH-04-path-a-s22-ultra.md` |
 
-## Milestone 2 (depends on the Phase 05 gate)
+## Milestone 2: Path A full recorder
 
-- If Path A is viable: full recorder (recordings list, playback, mono split, file rotation before 4 GB, FLAC export, level meters).
-- If not: Path B, a userspace UAC2 driver over libusb. Move the project to a path without spaces first.
+Decision 2026-12-02: the user chose Path A (16-bit/48 kHz). Path B (24-bit through a userspace UAC2 driver) is deferred and may be revisited.
+
+Plan: `plans/261202-1925-path-a-full-recorder/plan.md`
+
+| Phase | Status | Notes |
+|---|---|---|
+| 06 16-bit PCM WAV and allocation-free capture | Not started | Default file format becomes 16-bit WAV, bit-exact to the HAL |
+| 07 Mono split | Not started | One file per input, optional |
+| 08 File rotation | Not started | Part length and the 4 GB limit |
+| 09 Recorder screen | Not started | Record button, meters, gain-staging hint; diagnostics becomes secondary |
+| 10 Recordings list and playback | Not started | MediaStore list, play, rename, share, trash |
+| 11 FLAC export | Not started, optional | Spike first: MediaCodec output format |
 
 ## Open questions
 
-See "Unverified assumptions" in `CLAUDE.md`. All are answered by Phase 05.
+Phase 05 answered the assumptions in `CLAUDE.md`. Still open: why USB string descriptors were null on the first attach, and whether any client can reach `hifi_input`.
