@@ -9,6 +9,9 @@
 - One screen that drives a capture and shows requested against reported values, plus a debug-only way to run a capture from `adb` so the measurement matrix can be automated.
 
 ## Key Insights
+- Status and metrics come from the process-scoped `CaptureState` flows, not from the service instance; bind to `CaptureService` only to call `startCapture`/`stopCapture`/`usbInputs`.
+- Request `POST_NOTIFICATIONS` before the first start: without it the notification, and with it the Stop action, is not shown once the activity is gone.
+- `CaptureStatus` keeps `stopCause`, `error`, `warning` and `stopTimedOut` apart; show each, and treat the file as final only in phase `FINISHED`.
 - The value of this screen is the comparison: requested rate/source against what `AudioRecord` and routing report. Never label a requested value as measured.
 - The app cannot read the HAL format; the screen should say so and point to `dumpsys`.
 
