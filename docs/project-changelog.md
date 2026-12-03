@@ -2,7 +2,23 @@
 
 ## 2026-12-03
 
+### Fixed (codebase review, `plans/reports/code-reviewer-261203-1430-*.md`)
+- Rename (Library and after Stop) is all or nothing. It refuses a name another take already uses (ignoring case), names ending in `-mic`, `-inst` or `-partNN` (they were read back as a track or part and merged takes), empty names and names starting with a dot; the dialog explains why. Every new file name is read back, because MediaStore may store `name (1).wav`; any failure renames the files already done back to the old name.
+- A stop the capture thread does not confirm within 3 s no longer leaves the app stuck in "stopping": the watchdog stops the `AudioRecord` so a blocked read returns, a second Stop tap does the same, and the Record tab says the stop is taking too long.
+- A take the system silences part way (a call, another app taking the input) is no longer reported as clean: `client_silenced` is logged, the Record tab says from when the take is silence, and no name dialog is offered.
+- A route that is another device from the first block on is now dropped like a later reroute. The banner no longer claims that nothing from the other input reached the file.
+- After a write error all files of a split take end on the same block, and a part whose switch failed is deleted instead of left as an empty file.
+- The Record tab shows the source actually used and says when the phone refused Unprocessed, instead of a fixed "Unprocessed".
+- Permissions: dismissing the system dialog by tapping outside no longer counts as "don't ask again"; a real block is remembered across rotation and restarts.
+- Rotating the phone while a name dialog was open crashed the app (`FocusRequester` used before the dialog's field was attached). Focus is now requested once the field exists; verified on the S22 in both directions with the typed text kept.
+- The name dialog after Stop appears on any tab, and only when this Stop tap actually stopped the take. Typed names and an open rename dialog survive rotation. A failed first listing offers Try again; the trash count survives process death.
+- Library: a playback tick recomposes only the playing card; the card is one checkbox in selection mode and offers a "Select" accessibility action otherwise; seek slider and clip lamp have accessibility labels; play buttons are 48 dp; segmented labels end in an ellipsis at large font sizes.
+- `scripts/analyze-wav.py`: integer PCM clipping counts the positive rail; an all-zero window reports `grid=n/a (silent)` instead of `16-bit`; a chunk after `data` (LIST, id3) is no longer analysed as audio (`trailing_bytes`); a truncated `fmt ` chunk is an error, not a traceback. New tests: `python -m unittest discover -s scripts`.
+- Docs: system-architecture statements on encoding, source selection and rotation; broken table rows.
+- 138 JVM tests (+24: name rules, Library selection and recording guard, take end, source order, writer failure paths).
+
 ### Added
+- Library: long-press a recording to enter selection mode; tap more cards (or "All") and delete them together through one system trash dialog. The bar with the count, total size, All and Delete stays on top while scrolling; Back or the close button leaves selection mode. The take being recorded cannot be selected.
 - Stopping a recording on the Record tab opens a "Name this recording" dialog, prefilled (and selected) with the default name; Save renames every file of the take, Keep leaves the default. Only complete takes are offered; a take that stopped on a problem keeps its banner instead.
 - Library: "Play through" choice between the phone speaker (default) and the USB interface, with a warning that playing through the interface can disconnect it on this phone. Applies immediately, even while playing, and is remembered.
 

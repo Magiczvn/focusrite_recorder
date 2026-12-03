@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## Milestone 1: Path A measurement harness
 
@@ -27,7 +27,7 @@ Plan: `plans/261202-1925-path-a-full-recorder/plan.md`
 | 07 Mono split | Complete | 2026-12-03; 81 JVM tests. `--es output stereo|split|both`; device: `both` gives three valid 16-bit files of equal length, mono files byte-identical to the stereo channels; split P2 stops both files at the same frame with no built-in mic tail |
 | 08 File rotation | Complete | 2026-12-03; 87 JVM tests. `--ei partMinutes`; parts switch between blocks on the writer thread, and also at the WAV size limit. Device: 170 s at 1-minute parts in `both` mode gives 3 parts x 3 files, all valid 16-bit, 2,880,000 + 2,880,000 + 2,376,960 frames = frames captured, 0 drops |
 | 09 Recorder screen | Complete | 2026-12-03; 103 JVM tests. Recorder tab (one-tap record, elapsed time, Mic/Inst meters with peak hold, clip latch and gain hint, saved output/part settings) and Diagnostics tab. Source AUTO now tries UNPROCESSED first. Device: record from launch, meters follow the Inst signal, unplugging shows a plain message and leaves a final file |
-| 10 Recordings list and playback | Complete | 2026-12-03; 114 JVM tests. Recordings tab: sessions grouping split files and parts, duration from the WAV header, incomplete flag, play/pause/seek, rename (whole session), share, trash via the system request. Device: list, playback, rename and trash (30-day MediaStore trash) verified |
+| 10 Recordings list and playback | Complete | 2026-12-03; 114 JVM tests. Library tab (was Recordings): sessions grouping split files and parts, duration from the WAV header, incomplete flag, play/pause/seek, rename (whole session), share, trash via the system request. Device: list, playback, rename and trash (30-day MediaStore trash) verified |
 | 11 FLAC export | Not started, optional | Spike first: MediaCodec output format |
 
 ## Open questions
