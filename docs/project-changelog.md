@@ -2,6 +2,11 @@
 
 ## 2026-12-03
 
+### Changed (ember palette and app icon)
+- App name is now "Magicz Recorder" (launcher label only; package id, the `Recordings/UsbCapture` folder and the `usbcapture-` file prefix are unchanged so existing recordings stay in the Library).
+- New adaptive launcher icon (`mipmap-anydpi/ic_launcher`): a gold-to-lava microphone with ember sound waves on smoky slate, plus a monochrome layer for themed icons. Replaces the green vector icon.
+- App palette moved to ember tones: slate surfaces, orange primary, gold secondary, steel tertiary; the record button uses the same gold-to-lava gradient as the icon. Meter colours keep the audio convention (green good, amber hot, red clip).
+
 ### Changed (UI redesign)
 - Dark studio theme for the whole app (`AppTheme`): dark surfaces, red record accent, tabular figures for timers and dB readouts, a matching dark window background (no light flash on launch) and edge-to-edge system bars.
 - Recorder: an input header with a READY/REC/OFFLINE lamp, a large timer, LED-segment meters with a dB scale and a CLIP lamp, a round transport button (dot to stop square), and segmented controls for the file settings with a one-line explanation of each choice.
