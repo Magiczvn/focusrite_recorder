@@ -2,6 +2,12 @@
 
 ## 2026-12-03
 
+### Added (Phase 09)
+- Recorder screen as the start screen: one-tap Record/Stop, elapsed time, Mic and Inst meters (-60..0 dBFS, -12..-6 target band, 2 s peak hold, clip latch cleared by tap, gain hint), plain-language messages, saved output mode and part length. Diagnostics moves to a second tab. 103 JVM unit tests.
+
+### Changed
+- Source AUTO tries UNPROCESSED first and falls back to VOICE_RECOGNITION only if the record cannot be built. It used to trust `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED`, which the S22 Ultra reports false although UNPROCESSED works unprocessed.
+
 ### Added (Phase 08)
 - File rotation: `--ei partMinutes` starts a new set of files (`-part01`, `-part02`, ...) every N minutes, and a capture without it continues in a new part instead of stopping at the WAV size limit. Parts switch between two blocks on the writer thread, so they are contiguous; a failed open stops the capture and leaves the previous part final. Verified on the S22 Ultra with 1-minute parts in `both` mode. 87 JVM unit tests.
 

@@ -17,7 +17,7 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | Component | Responsibility | Threading |
 |---|---|---|
 | `audio/UsbInputDevices` | Enumerate USB inputs (`TYPE_USB_DEVICE`, `TYPE_USB_HEADSET`), expose supported rates/channels/encodings, register `AudioDeviceCallback` for attach/detach | Main |
-| `audio/CaptureRecordFactory` | Build the 2-channel `AudioRecord` in the configured encoding (float, PCM_32, PCM_24_PACKED) and layout (stereo or index mask), resolve the source, size the buffer, pin the device | Caller's thread |
+| `audio/CaptureRecordFactory` | Build the 2-channel `AudioRecord` in the configured encoding (float, PCM_32, PCM_24_PACKED) and layout (stereo or index mask), resolve the source, size the buffer, pin the device; source AUTO tries UNPROCESSED, then VOICE_RECOGNITION (`candidateSources`)  Caller's thread |
 | `audio/PcmBlockReader` | Read one block and expose it as float; integer encodings are converted in preallocated buffers (`PcmConversion`, pure) | Capture thread |
 | `audio/UsbCaptureEngine` | One capture session at a time: routing listener, read loop, device-format query, emit `CaptureEvent`s | Own thread, `THREAD_PRIORITY_URGENT_AUDIO` |
 | `audio/WavWriter` | Pooled block buffers (at most `queueCapacity`, no per-block allocation once warm) written to every `WavOutput` of the session; 16-bit PCM or float32 (`SampleFormat`); periodic header rewrite; counts dropped blocks. A size limit is checked on all files before any is written, so they stay the same length; failures name the file | Own thread |
@@ -32,6 +32,10 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | `service/CaptureStatus` | Status model and pure reducer over `CaptureEvent`; decides when a route change must stop the capture | n/a |
 | `storage/RecordingStore` | Create one part's MediaStore entries under `Recordings/UsbCapture` (`<session>[-partNN][-mic\|-inst].wav` per `OutputMode`), all or none; return read-write `FileChannel`s |
 | `service/CaptureSessionFiles` | `openSession`: create part 1 and the `WavWriter` whose `Rotation` creates later parts on the writer thread and reports them to the service | Caller's thread, then writer thread | Caller's thread |
+| `ui/CaptureConnection` | Service binding and attached USB inputs, shared by both ViewModels | Main |
+| `ui/RecorderViewModel`, `ui/RecorderScreen` | One-tap recording from the first USB input with saved `RecorderSettings` (output mode, part length; 48 kHz, 16-bit, source AUTO); elapsed time from frames written; plain-language messages (`RecorderUiState`) | Main (Compose) |
+| `ui/MeterState`, `ui/LevelMeterBar` | Meter display state from `CaptureMetrics` (fall rate, 2 s peak hold, clip latch, gain hint against the -12..-6 dBFS band; pure) and its Canvas bar | Main (Compose) |
+| `ui/AppNavigation` | Bottom navigation: Recorder, Diagnostics | Main (Compose) |
 | `ui/DiagnosticsViewModel` | Bind to the service for commands, merge `CaptureState`, device list, selections and permissions into UI state, run pending autostart | Main |
 | `ui/AutostartRequest`, `ui/AutostartPolicy` | Parse debug launch extras; decide wait / start / drop for a pending request (pure) | n/a |
 | `service/MetricsPublisher` | Poll meter and writer every 100 ms into `CaptureState` | Main |

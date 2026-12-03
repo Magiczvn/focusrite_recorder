@@ -9,7 +9,7 @@ Reference hardware: Focusrite Scarlett Solo 4th Gen (UAC2, 2 in: ch1 mic XLR, ch
 
 - **Path A (chosen 2026-12-02):** capture through the Android audio stack with `AudioRecord`, UNPROCESSED source, lossless WAV. Milestone 2 turns the harness into a full recorder.
 - **Path B (deferred, may be revisited):** userspace UAC2 driver over usbdevfs/libusb for 24-bit or native high rates. The user decided to stay on Path A for now. Do not write NDK code unless the user reopens this. Prerequisites if it is reopened: move the project to a path without spaces, install NDK and CMake.
-- The measurement harness (Milestone 1) is complete; keep the diagnostics screen as a secondary screen.
+- The measurement harness (Milestone 1) is complete; the diagnostics screen stays as the second tab next to the Recorder.
 
 Active plan: `plans/261202-1925-path-a-full-recorder/plan.md` (Milestone 2). Milestone 1 plan: `plans/261202-1303-usb-capture-harness-app/plan.md`. Work one phase at a time and tick its todo list.
 
@@ -55,7 +55,7 @@ $env:JAVA_HOME = 'D:\Tools\android-build\jdk'
 audio/    UsbCaptureEngine, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, UsbInputDevices, LevelMeter, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture)
-ui/       DiagnosticsScreen, DiagnosticsViewModel
+ui/       AppNavigation, RecorderScreen/ViewModel, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

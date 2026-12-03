@@ -4,7 +4,7 @@
 - [plan.md](plan.md), `ui/DiagnosticsScreen.kt`, `ui/CaptureStatusPanel.kt`, `ui/DiagnosticsViewModel.kt`
 
 ## Overview
-- Priority: P1. Status: Not started.
+- Priority: P1. Status: Complete (2026-12-03). 103 JVM tests, lint clean, device check passed (clip latch verified by tests only; the device run did not reach full scale).
 - A main screen for recording: a large Record/Stop button, elapsed time, two level meters (Mic, Inst) with peak hold and clip indicators, input status, and a hint for gain staging. The diagnostics screen moves behind a menu.
 
 ## Key Insights
@@ -23,6 +23,12 @@
 - `RecorderViewModel` reuses the service binding and `CaptureState`; the shared parts are factored out of `DiagnosticsViewModel` rather than copied.
 - `LevelMeterBar` composable; `MeterState` reducer (peak hold, clip latch), which is pure and tested.
 
+## As built
+- `CaptureConnection` holds the service binding and USB input list for both ViewModels; `DiagnosticsViewModel` uses it unchanged in behaviour.
+- Source: the recorder uses AUTO, which now tries UNPROCESSED first and falls back to VOICE_RECOGNITION if the record cannot be built (`CaptureRecordFactory.candidateSources`). The old AUTO trusted `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED`, which the S22 reports false although UNPROCESSED works (Phase 05).
+- Settings: SharedPreferences (`RecorderSettingsStore`) with a pure `decode` that falls back to defaults.
+- Elapsed time is derived from frames written, so it matches the file.
+
 ## Related Code Files
 - Create: `ui/RecorderScreen.kt`, `ui/RecorderViewModel.kt`, `ui/LevelMeterBar.kt`, `ui/MeterState.kt`, `ui/AppNavigation.kt`, settings store
 - Modify: `MainActivity.kt`, `DiagnosticsViewModel.kt` (extract the shared binding), strings
@@ -36,12 +42,12 @@
 5. Device check: record, watch the meters, pull the cable, and check that the warnings are clear.
 
 ## Todo List
-- [ ] Shared binding extracted (no behaviour change)
-- [ ] MeterState (tests)
-- [ ] Recorder screen and navigation
-- [ ] Settings persisted
-- [ ] Device check
-- [ ] Docs updated
+- [x] Shared binding extracted (no behaviour change)
+- [x] MeterState (tests)
+- [x] Recorder screen and navigation
+- [x] Settings persisted
+- [x] Device check (2026-12-03: one tap from launch, `sourceUsed=UNPROCESSED`, Inst meter followed the signal up to -17 dBFS, unplug stopped on ROUTE_MISMATCH with a plain message and a final 16-bit file)
+- [x] Docs updated
 
 ## Success Criteria
 - A capture is one tap from launch; meters track the signal; a clip latches; unplugging shows a clear message and a final file.
