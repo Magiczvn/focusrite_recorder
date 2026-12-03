@@ -2,6 +2,12 @@
 
 ## 2026-12-03
 
+### Changed (UI redesign)
+- Dark studio theme for the whole app (`AppTheme`): dark surfaces, red record accent, tabular figures for timers and dB readouts, a matching dark window background (no light flash on launch) and edge-to-edge system bars.
+- Recorder: an input header with a READY/REC/OFFLINE lamp, a large timer, LED-segment meters with a dB scale and a CLIP lamp, a round transport button (dot to stop square), and segmented controls for the file settings with a one-line explanation of each choice.
+- Library (was Recordings): icon play/pause buttons, the playing position next to the track, and Rename/Share/Delete as icons. Navigation tabs have icons. Diagnostics uses the same theme.
+- Icons are eight vectors in `AppIcons` instead of the material-icons-extended dependency.
+
 ### Added (Phase 10)
 - Recordings tab: the app's recordings grouped by session (split files and parts together), duration and format from the WAV header, an "incomplete" flag when the header does not match the data, play/pause/seek, rename of a whole session, share with a per-URI read grant, and trash through the system request (MediaStore keeps trashed items 30 days). Playback stops when a capture starts. 114 JVM unit tests.
 

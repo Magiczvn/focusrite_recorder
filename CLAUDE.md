@@ -55,7 +55,7 @@ $env:JAVA_HOME = 'D:\Tools\android-build\jdk'
 audio/    UsbCaptureEngine, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions
-ui/       AppNavigation, RecorderScreen/ViewModel, RecordingsScreen/ViewModel, PlaybackController, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
+ui/       AppTheme, AppIcons, AppNavigation, RecorderScreen/ViewModel, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel, PlaybackController, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

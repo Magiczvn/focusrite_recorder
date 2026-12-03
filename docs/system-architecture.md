@@ -34,8 +34,9 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | `service/CaptureSessionFiles` | `openSession`: create part 1 and the `WavWriter` whose `Rotation` creates later parts on the writer thread and reports them to the service | Caller's thread, then writer thread | Caller's thread |
 | `ui/CaptureConnection` | Service binding and attached USB inputs, shared by both ViewModels | Main |
 | `ui/RecorderViewModel`, `ui/RecorderScreen` | One-tap recording from the first USB input with saved `RecorderSettings` (output mode, part length; 48 kHz, 16-bit, source AUTO); elapsed time from frames written; plain-language messages (`RecorderUiState`) | Main (Compose) |
-| `ui/MeterState`, `ui/LevelMeterBar` | Meter display state from `CaptureMetrics` (fall rate, 2 s peak hold, clip latch, gain hint against the -12..-6 dBFS band; pure) and its Canvas bar | Main (Compose) |
-| `ui/AppNavigation` | Bottom navigation: Recorder, Recordings, Diagnostics | Main (Compose) |
+| `ui/MeterState`, `ui/LevelMeterBar` | Meter display state from `CaptureMetrics` (fall rate, 2 s peak hold, clip latch, gain hint against the -12..-6 dBFS band; pure) and its LED-segment Canvas meter and dB scale | Main (Compose) |
+| `ui/AppNavigation` | Bottom navigation with icons: Record, Library, Diagnostics | Main (Compose) |
+| `ui/AppTheme`, `ui/AppIcons`, `ui/RecordButton` | Dark studio colour scheme, typography (tabular figures) and shapes; the app's vector icons; the transport button and REC lamp. `Panel`, `SectionTitle` and `Banner` (in `CaptureStatusPanel.kt`) are the shared building blocks | Main (Compose) |
 | `ui/RecordingsViewModel`, `ui/RecordingsScreen`, `ui/PlaybackController` | Sessions list (reloads on MediaStore changes, debounced), one `MediaPlayer` (stops when a capture starts), rename, share (read grant per URI), trash through the system request | Main; loading on IO |
 | `storage/RecordingRepository`, `storage/RecordingSessions` | Query the app's own items in `Recordings/UsbCapture`, probe each WAV header, group `<session>[-partNN][-mic\|-inst].wav` into sessions (pure), rename a whole session, build the trash request | IO |
 | `audio/WavHeaderReader` | Chunk-walking RIFF/WAVE parser: format, rate, data offset, declared vs available data, `isComplete` (pure) | n/a |
