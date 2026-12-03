@@ -23,8 +23,29 @@ class RecordingTarget(val uri: Uri, val relativePath: String, val channel: FileC
  */
 class RecordingStore(private val resolver: ContentResolver) {
 
-    fun create(sampleRate: Int, now: LocalDateTime = LocalDateTime.now()): RecordingTarget {
-        val name = "usbcapture-${now.format(TIMESTAMP)}-${sampleRate}hz.wav"
+    /**
+     * Creates the files of one capture session, named `<session>.wav` for a null suffix and
+     * `<session>-<suffix>.wav` otherwise. Either every file is created or none is left behind.
+     */
+    fun createSession(sampleRate: Int, suffixes: List<String?>, now: LocalDateTime = LocalDateTime.now()): List<RecordingTarget> {
+        val session = sessionName(sampleRate, now)
+        val created = ArrayList<RecordingTarget>(suffixes.size)
+        try {
+            for (suffix in suffixes) created += create(fileName(session, suffix))
+            return created
+        } catch (e: Exception) {
+            delete(created)
+            throw e
+        }
+    }
+
+    /** Closes and removes [targets]; used when a capture could not start. */
+    fun delete(targets: List<RecordingTarget>) = targets.forEach {
+        runCatching { it.channel.close() }
+        runCatching { resolver.delete(it.uri, null, null) }
+    }
+
+    private fun create(name: String): RecordingTarget {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, name)
             put(MediaStore.Audio.Media.MIME_TYPE, WAV_MIME)
@@ -54,9 +75,13 @@ class RecordingStore(private val resolver: ContentResolver) {
         }
     }.getOrNull()
 
-    private companion object {
-        const val WAV_MIME = "audio/x-wav"
-        val RELATIVE_DIR = "${Environment.DIRECTORY_RECORDINGS}/UsbCapture"
-        val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+    companion object {
+        fun sessionName(sampleRate: Int, now: LocalDateTime): String = "usbcapture-${now.format(TIMESTAMP)}-${sampleRate}hz"
+
+        fun fileName(session: String, suffix: String?): String = if (suffix == null) "$session.wav" else "$session-$suffix.wav"
+
+        private const val WAV_MIME = "audio/x-wav"
+        private val RELATIVE_DIR = "${Environment.DIRECTORY_RECORDINGS}/UsbCapture"
+        private val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }
 }

@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         deviceId = intExtraOrNull(AutostartRequest.EXTRA_DEVICE_ID),
         encoding = getStringExtra(AutostartRequest.EXTRA_ENCODING),
         layout = getStringExtra(AutostartRequest.EXTRA_LAYOUT),
+        output = getStringExtra(AutostartRequest.EXTRA_OUTPUT),
     )
 
     private fun Intent.intExtraOrNull(name: String): Int? = if (hasExtra(name)) getIntExtra(name, 0) else null

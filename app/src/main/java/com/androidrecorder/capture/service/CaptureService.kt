@@ -19,6 +19,7 @@ import com.androidrecorder.capture.audio.LevelMeter
 import com.androidrecorder.capture.audio.UsbCaptureEngine
 import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
+import com.androidrecorder.capture.audio.WavOutput
 import com.androidrecorder.capture.audio.WavWriter
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
@@ -103,13 +104,14 @@ class CaptureService : Service() {
 
         CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING) }
         if (!enterForeground()) return
-        val target = beginEngine(device, config) ?: return
+        val targets = beginEngine(device, config) ?: return
 
         // From here the engine owns the writer: failures must go through stopCapture, never close it.
         requestedDeviceId = deviceId
         this.maxDurationMs = maxDurationMs
-        CaptureState.update { it.copy(filePath = target.relativePath) }
-        CaptureLog.line("capture_file", "path" to target.relativePath, "maxDurationMs" to maxDurationMs)
+        val paths = targets.map { it.relativePath }
+        CaptureState.update { it.copy(filePaths = paths) }
+        paths.forEach { CaptureLog.line("capture_file", "path" to it, "output" to config.output, "maxDurationMs" to maxDurationMs) }
         deviceWatch = runCatching { devices.observe(mainHandler, ::onDevicesChanged) }
             .onFailure { CaptureLog.line("device_watch_failed", "message" to it.message) }
             .getOrNull()
@@ -126,24 +128,25 @@ class CaptureService : Service() {
         mainHandler.postDelayed(stopWatchdog, STOP_TIMEOUT_MS)
     }
 
-    /** Creates the file and starts the engine. Returns null after cleaning up if anything failed. */
+    /** Creates the session's files and starts the engine. Returns null after cleaning up if anything failed. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig): RecordingTarget? {
-        var target: RecordingTarget? = null
+    private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig): List<RecordingTarget>? {
+        var targets: List<RecordingTarget> = emptyList()
         var newWriter: WavWriter? = null
         try {
-            val created = store.create(config.sampleRate)
-            target = created
-            val createdWriter = WavWriter(created.channel, config.sampleRate, CaptureConfig.CHANNEL_COUNT, config.encoding.fileFormat)
+            val files = config.output.files
+            targets = store.createSession(config.sampleRate, files.map { it.suffix })
+            val outputs = targets.zip(files) { target, file -> WavOutput(target.channel, target.relativePath, file.sourceChannel) }
+            val createdWriter = WavWriter(outputs, config.sampleRate, CaptureConfig.CHANNEL_COUNT, config.encoding.fileFormat)
             newWriter = createdWriter
             val newMeter = LevelMeter(CaptureConfig.CHANNEL_COUNT)
             engine.start(device, config, createdWriter, newMeter)
             metrics.start(createdWriter, newMeter)
-            return created
+            return targets
         } catch (e: Exception) {
             // The engine only takes ownership of the writer when start() returns normally.
             runCatching { newWriter?.close() }
-            target?.let { runCatching { contentResolver.delete(it.uri, null, null) } }
+            store.delete(targets)
             fail("could not start the capture: ${e.message ?: e.javaClass.simpleName}")
             leaveForeground()
             return null

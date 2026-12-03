@@ -20,6 +20,23 @@ enum class CaptureEncoding(val bytesPerSample: Int, val fileFormat: SampleFormat
  */
 enum class ChannelLayout { STEREO, INDEX }
 
+/** One file of a capture: [suffix] null is the session name itself; [sourceChannel] null keeps both channels. */
+data class OutputFile(val suffix: String?, val sourceChannel: Int?)
+
+/**
+ * Which files a capture writes. The capture itself is always stereo; SPLIT writes each Scarlett
+ * input as its own mono file (ch1 "mic", ch2 "inst"), BOTH adds those to the stereo file.
+ */
+enum class OutputMode(val files: List<OutputFile>) {
+    STEREO(listOf(STEREO_FILE)),
+    SPLIT(listOf(MIC_FILE, INST_FILE)),
+    BOTH(listOf(STEREO_FILE, MIC_FILE, INST_FILE)),
+}
+
+private val STEREO_FILE = OutputFile(suffix = null, sourceChannel = null)
+private val MIC_FILE = OutputFile(suffix = "mic", sourceChannel = 0)
+private val INST_FILE = OutputFile(suffix = "inst", sourceChannel = 1)
+
 /**
  * What the tester asks for. The harness always captures [CHANNEL_COUNT] channels: asking the
  * framework for mono from a 2-input interface would downmix both inputs into one.
@@ -29,6 +46,7 @@ data class CaptureConfig(
     val source: SourceChoice = SourceChoice.AUTO,
     val encoding: CaptureEncoding = CaptureEncoding.PCM_16,
     val layout: ChannelLayout = ChannelLayout.STEREO,
+    val output: OutputMode = OutputMode.STEREO,
 ) {
     init {
         require(sampleRate in SUPPORTED_RATES) { "unsupported sample rate $sampleRate, expected one of $SUPPORTED_RATES" }

@@ -22,9 +22,9 @@ fun CaptureStatusPanel(state: DiagnosticsUiState) {
 
     SectionTitle("Capture")
     Field("Phase", status.phase.name.lowercase())
-    status.filePath?.let { Field("File (shared storage)", it) }
+    status.filePaths.forEach { Field("File (shared storage)", it) }
     if (status.phase == CapturePhase.FINISHED) Field("File state", if (status.fileIsFinal) "final" else "NOT final")
-    status.stopped?.writerFailure?.let { Banner("The file was not written completely: $it", isError = true) }
+    status.stopped?.writerFailure?.let { Banner("A file was not written completely: $it", isError = true) }
 
     status.routedToRequested?.let { matches ->
         if (!matches && status.routedDevice != null) {

@@ -2,6 +2,7 @@ package com.androidrecorder.capture.ui
 
 import com.androidrecorder.capture.audio.CaptureEncoding
 import com.androidrecorder.capture.audio.ChannelLayout
+import com.androidrecorder.capture.audio.OutputMode
 import com.androidrecorder.capture.audio.SourceChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,7 +18,8 @@ class AutostartRequestTest {
         deviceId: Int? = null,
         encoding: String? = null,
         layout: String? = null,
-    ) = AutostartRequest.parse(isDebugBuild, autostart, rate, source, seconds, deviceId, encoding, layout)
+        output: String? = null,
+    ) = AutostartRequest.parse(isDebugBuild, autostart, rate, source, seconds, deviceId, encoding, layout, output)
 
     private fun assertRejected(request: AutostartRequest, mention: String) {
         assertTrue("expected Rejected, was $request", request is AutostartRequest.Rejected)
@@ -81,5 +83,13 @@ class AutostartRequestTest {
         assertEquals(ChannelLayout.STEREO, (parse() as AutostartRequest.Valid).layout)
         assertEquals(ChannelLayout.INDEX, (parse(layout = "Index") as AutostartRequest.Valid).layout)
         assertRejected(parse(layout = "mono"), "layout")
+    }
+
+    @Test
+    fun outputDefaultsToStereoAndAcceptsSplitAndBoth() {
+        assertEquals(OutputMode.STEREO, (parse() as AutostartRequest.Valid).output)
+        assertEquals(OutputMode.SPLIT, (parse(output = "split") as AutostartRequest.Valid).output)
+        assertEquals(OutputMode.BOTH, (parse(output = " Both ") as AutostartRequest.Valid).output)
+        assertRejected(parse(output = "mono"), "output")
     }
 }

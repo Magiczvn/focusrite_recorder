@@ -15,7 +15,8 @@ enum class StopCause { USER, TIME_LIMIT, DEVICE_DETACHED, ROUTE_MISMATCH }
  */
 data class CaptureStatus(
     val phase: CapturePhase = CapturePhase.IDLE,
-    val filePath: String? = null,
+    /** Every file of the session, in [com.androidrecorder.capture.audio.OutputMode] order. */
+    val filePaths: List<String> = emptyList(),
     val started: CaptureEvent.Started? = null,
     val deviceFormat: CaptureEvent.DeviceFormat? = null,
     val deviceFormatUnavailable: Boolean = false,
@@ -31,7 +32,7 @@ data class CaptureStatus(
     val isActive: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING || phase == CapturePhase.STOPPING
 
-    /** The WAV is complete: the thread confirmed the stop and nothing failed while writing or finalising it. */
+    /** Every WAV of the session is complete: the thread confirmed the stop and nothing failed writing or finalising any file. */
     val fileIsFinal: Boolean
         get() = phase == CapturePhase.FINISHED && !stopTimedOut &&
             stopped?.reason != StopReason.WRITE_ERROR && stopped?.writerFailure == null
