@@ -20,7 +20,7 @@ Keep the phone unlocked with the screen on: an autostart request waits at most 1
 ```powershell
 adb logcat -c
 adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10
-#   optional: --ei deviceId <id>  --es encoding float|pcm_32|pcm_24_packed  --es layout stereo|index
+#   optional: --ei deviceId <id>  --es encoding pcm_16|float|pcm_32|pcm_24_packed (default pcm_16)  --es layout stereo|index
 adb shell dumpsys media.audio_policy > capturesudiopolicy-<case>.txt   # while recording: "Inputs" shows the opened profile
 adb shell dumpsys media.audio_flinger > captures\dumpsys-<case>.txt     # while recording
 adb logcat -d -s UsbCapture:* > captures\log-<case>.txt

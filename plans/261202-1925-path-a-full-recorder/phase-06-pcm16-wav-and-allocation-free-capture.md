@@ -4,7 +4,7 @@
 - [plan.md](plan.md), `app/.../audio/WavFloatWriter.kt`, `PcmBlockReader.kt`, `UsbCaptureEngine.kt`, `scripts/analyze-wav.py`
 
 ## Overview
-- Priority: P0. Status: Not started.
+- Priority: P0. Status: Complete (2026-12-03). 74 JVM tests, lint clean; A1, P1 (2 min) and P2 pass on the S22 Ultra.
 - Record `ENCODING_PCM_16BIT` and write 16-bit PCM WAV (format tag 1) by default. Float32 stays as a diagnostics choice.
 
 ## Key Insights
@@ -36,13 +36,13 @@
 6. Docs: architecture, protocol, changelog.
 
 ## Todo List
-- [ ] SampleFormat and header (tests)
-- [ ] Pooled buffers, no per-block allocation (tests)
-- [ ] PCM_16 read path and meter
-- [ ] Default encoding PCM_16
-- [ ] Analyzer reads PCM WAV
-- [ ] Device: A1, a 2 min P1, P2
-- [ ] Docs updated
+- [x] SampleFormat and header (tests)
+- [x] Pooled buffers, no per-block allocation (tests)
+- [x] PCM_16 read path and meter
+- [x] Default encoding PCM_16
+- [x] Analyzer reads PCM WAV (already supported tag 1 at 16/24/32 bits; no change needed)
+- [x] Device: A1, a 2 min P1, P2 (2026-12-03: 16-bit grid, header_ok, 0 drops, no gaps, 11.52 MB/min; P2 stops on ROUTE_MISMATCH with no frames written after the reroute)
+- [x] Docs updated
 
 ## Success Criteria
 - On the device: A1 writes a 16-bit WAV with `header_ok=yes` and `grid=16-bit`; dumpsys still shows PCM_16 48 kHz. P2 leaves a valid file with no built-in mic tail. Drops are 0.

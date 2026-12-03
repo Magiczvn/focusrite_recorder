@@ -23,7 +23,7 @@ Plan: `plans/261202-1925-path-a-full-recorder/plan.md`
 
 | Phase | Status | Notes |
 |---|---|---|
-| 06 16-bit PCM WAV and allocation-free capture | Not started | Default file format becomes 16-bit WAV, bit-exact to the HAL |
+| 06 16-bit PCM WAV and allocation-free capture | Complete | 2026-12-03; 74 JVM tests. Device: A1, 2 min P1 and P2 pass (16-bit grid, 0 drops, no gaps, 11.52 MB/min, no built-in mic tail on unplug). Default file format is 16-bit WAV, bit-exact to the HAL |
 | 07 Mono split | Not started | One file per input, optional |
 | 08 File rotation | Not started | Part length and the 4 GB limit |
 | 09 Recorder screen | Not started | Record button, meters, gain-staging hint; diagnostics becomes secondary |

@@ -1,6 +1,15 @@
 # Project Changelog
 
+## 2026-12-03
+
+### Verified (Phase 06)
+- On the S22 Ultra: A1 and a 2 min P1 write 16-bit WAV (`grid=16-bit`, `header_ok=yes`), HAL PCM_16 48 kHz on USB, 0 dropped blocks, no gaps, 11.52 MB/min. P2: unplugging stops the capture on `ROUTE_MISMATCH` with no frames written after the reroute.
+
 ## 2026-12-02
+
+### Changed (Phase 06)
+- Default capture is now `ENCODING_PCM_16BIT`, written as 16-bit PCM WAV: bit-exact to the HAL and half the size of float32. Float, PCM_32 and PCM_24_PACKED remain diagnostics encodings written as float32.
+- `WavFloatWriter` became `WavWriter` (`SampleFormat` PCM_16 or FLOAT_32) with a pool of reusable block buffers; the per-block `copyOf` on the capture thread is gone. Header building moved to `WavHeader`. 74 JVM unit tests.
 
 ### Added
 - Measurement variables: capture encoding (`float`, `pcm_32`, `pcm_24_packed`) and channel layout (`stereo`, `index`) as autostart extras, logged in `capture_started`. Integer PCM is converted to float32 per block in preallocated buffers. 68 JVM unit tests.
