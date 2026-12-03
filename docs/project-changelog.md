@@ -2,10 +2,17 @@
 
 ## 2026-12-03
 
+### Added (Milestone 3, phase 14: sound in the MP4)
+- A video take's MP4 now has the Scarlett sound: after Stop the take's WAV is encoded to AAC-LC (48 kHz stereo, 256 kb/s) and muxed with the camera's video into `Movies/UsbCapture/<take>.mp4`; the Video tab shows "Adding the sound… NN%". The WAV stays in `Recordings/UsbCapture/Video` for editing.
+- The camera now records into app-private storage; the final MP4 is created pending and published only when complete, so the gallery never shows a silent or half-written file. If the sound cannot be added the video is published without it and the toast says why; if that also fails the camera file is kept for a retry (phase 16).
+- Video takes always record one stereo WAV without timed parts, whatever the Record tab's output settings.
+- Sync offset is 0 for now: phase 15 measures it.
+- Verified: build, 159 JVM tests, lint; on the S22 a 32 s take muxed in 3.7 s, `ffprobe` shows H.264 1080p + AAC-LC stereo 48 kHz, AAC levels match the WAV per channel, the camera file is deleted and the WAV is unchanged.
+
 ### Added (Milestone 3, phase 13: video takes)
 - The Video tab records: one button starts the USB audio capture first and the camera (video only, no CameraX audio) once the audio records from the Scarlett; Stop ends both. A capture that is refused, fails or is routed away never starts the camera.
 - Any side that ends stops the other: Stop on either tab, the notification, USB unplug, routing change, a camera error, closing the Video tab or leaving the app. The take keeps the first reason and the toast says what was saved.
-- Files: the MP4 goes to `Movies/UsbCapture/<take>.mp4` (CameraX publishes it when finalised; silent until phase 14 adds the sound); the WAV goes to `Recordings/UsbCapture/Video/`, so the Audio library never lists it. `CaptureService.startCapture` takes a `TakeName` (session name and folder), carried in `CaptureStatus.take`.
+- Files: the MP4 goes to `Movies/UsbCapture/<take>.mp4` (silent in phase 13; phase 14 adds the sound); the WAV goes to `Recordings/UsbCapture/Video/`, so the Audio library never lists it. `CaptureService.startCapture` takes a `TakeName` (session name and folder), carried in `CaptureStatus.take`.
 - Rotation is held during a take (a rotation would recreate the activity and close the camera); the lens switch is hidden during a take. The lens choice now survives leaving the tab (`VideoViewModel`).
 - Verified: build, 148 JVM tests (10 new for the `VideoTake` state machine), lint. On the S22: a 1-minute take gives a portrait H.264 1920x1080 MP4 (video only, 69.70 s) and a 16-bit WAV (69.12 s, 0 dropped blocks); closing the tab, Home and the notification Stop end both and keep both files; the Audio library lists none of the video WAVs. Found on the device and fixed: Stop from the notification was reported as a failure ("the audio capture ended"). Unplugging the Scarlett mid-take stops both and keeps both files (WAV clean, no built-in mic tail); its reason had reused the Record tab sentence naming the audio folder, now only the reason is shown.
 

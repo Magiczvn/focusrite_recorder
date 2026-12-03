@@ -59,7 +59,7 @@ MainActivity, RecordPermissionRequester
 audio/    UsbCaptureEngine, SilenceWatch, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions, TakeName, VideoStore (Movies/UsbCapture)
-video/    CameraController, VideoTake
+video/    CameraController, VideoTake, PcmSource, AacEncoder, VideoMuxer, TakeFinisher, TakeReport
 ui/       VideoScreen/ViewModel, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
 ```
 
