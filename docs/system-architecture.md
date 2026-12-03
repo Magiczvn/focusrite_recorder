@@ -21,6 +21,7 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | `audio/PcmBlockReader` | Read one block and expose it as float; integer encodings are converted in preallocated buffers (`PcmConversion`, pure) | Capture thread |
 | `audio/UsbCaptureEngine` | One capture session at a time: routing listener, read loop, device-format query, emit `CaptureEvent`s | Own thread, `THREAD_PRIORITY_URGENT_AUDIO` |
 | `audio/WavWriter` | Pooled block buffers (at most `queueCapacity`, no per-block allocation once warm) written to every `WavOutput` of the session; 16-bit PCM or float32 (`SampleFormat`); periodic header rewrite; counts dropped blocks. A size limit is checked on all files before any is written, so they stay the same length; failures name the file | Own thread |
+| `audio/WavParts` | The current part's `WavTrack`s and the switch to the next part between two blocks (`Rotation`: every `partFrames`, or when a file would pass the size limit). The next part is opened before the current one is finalised, so a failed open leaves it final and stops the capture | Writer thread |
 | `audio/WavTrack` | One output file: the whole interleaved stream or one channel de-interleaved to mono (`WavOutput.sourceChannel`); header, data position, finalisation | Writer thread |
 | `audio/WavHeader` | 44-byte RIFF/WAVE header for PCM_16 (tag 1) and FLOAT_32 (tag 3) | n/a |
 | `audio/LevelMeter` | Peak per channel per block, clip counter | Called on capture thread, lock-free publish |
@@ -29,7 +30,8 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 | `service/CaptureService` | Foreground service (`microphone`), owns engine lifecycle, notification, stop action, device-detach and wrong-route stops | Main + engine threads |
 | `service/CaptureState` | Process-scoped `StateFlow`s for status and metrics; outlives the service instance | Main |
 | `service/CaptureStatus` | Status model and pure reducer over `CaptureEvent`; decides when a route change must stop the capture | n/a |
-| `storage/RecordingStore` | Create the session's MediaStore entries under `Recordings/UsbCapture` (`<session>.wav`, `<session>-mic.wav`, `<session>-inst.wav` per `OutputMode`), all or none; return read-write `FileChannel`s | Caller's thread |
+| `storage/RecordingStore` | Create one part's MediaStore entries under `Recordings/UsbCapture` (`<session>[-partNN][-mic\|-inst].wav` per `OutputMode`), all or none; return read-write `FileChannel`s |
+| `service/CaptureSessionFiles` | `openSession`: create part 1 and the `WavWriter` whose `Rotation` creates later parts on the writer thread and reports them to the service | Caller's thread, then writer thread | Caller's thread |
 | `ui/DiagnosticsViewModel` | Bind to the service for commands, merge `CaptureState`, device list, selections and permissions into UI state, run pending autostart | Main |
 | `ui/AutostartRequest`, `ui/AutostartPolicy` | Parse debug launch extras; decide wait / start / drop for a pending request (pure) | n/a |
 | `service/MetricsPublisher` | Poll meter and writer every 100 ms into `CaptureState` | Main |

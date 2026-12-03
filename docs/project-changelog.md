@@ -2,6 +2,9 @@
 
 ## 2026-12-03
 
+### Added (Phase 08)
+- File rotation: `--ei partMinutes` starts a new set of files (`-part01`, `-part02`, ...) every N minutes, and a capture without it continues in a new part instead of stopping at the WAV size limit. Parts switch between two blocks on the writer thread, so they are contiguous; a failed open stops the capture and leaves the previous part final. Verified on the S22 Ultra with 1-minute parts in `both` mode. 87 JVM unit tests.
+
 ### Added (Phase 07)
 - Output modes `stereo` (default), `split` (`<session>-mic.wav` from ch1, `<session>-inst.wav` from ch2) and `both`, chosen with `--es output`. `WavWriter` writes every block to each `WavOutput` through `WavTrack`, so all files of a session hold the same frames; a size limit stops them all at the same frame and failures name the file. Verified on the S22 Ultra: mono files are byte-identical to the stereo channels, and unplugging stops both split files at the same frame. 81 JVM unit tests.
 

@@ -1,6 +1,6 @@
 # Plan: Path A full recorder (Milestone 2)
 
-Created: 2026-12-02 | Status: Phases 06-07 complete; Phase 08 next
+Created: 2026-12-02 | Status: Phases 06-08 complete; Phase 09 next
 
 ## Goal
 
@@ -18,7 +18,7 @@ Turn the measurement harness into a recorder for daily use on the S22 Ultra with
 |---|---|---|---|
 | 06 | 16-bit PCM WAV and allocation-free capture | Complete (2026-12-03) | [phase-06](phase-06-pcm16-wav-and-allocation-free-capture.md) |
 | 07 | Mono split (one file per input) | Complete (2026-12-03) | [phase-07](phase-07-mono-split.md) |
-| 08 | File rotation before the WAV limit | Not started | [phase-08](phase-08-file-rotation.md) |
+| 08 | File rotation before the WAV limit | Complete (2026-12-03) | [phase-08](phase-08-file-rotation.md) |
 | 09 | Recorder screen | Not started | [phase-09](phase-09-recorder-screen.md) |
 | 10 | Recordings list and playback | Not started | [phase-10](phase-10-recordings-list-and-playback.md) |
 | 11 | FLAC export (optional) | Not started | [phase-11](phase-11-flac-export.md) |

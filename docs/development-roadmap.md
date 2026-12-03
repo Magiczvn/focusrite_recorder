@@ -25,7 +25,7 @@ Plan: `plans/261202-1925-path-a-full-recorder/plan.md`
 |---|---|---|
 | 06 16-bit PCM WAV and allocation-free capture | Complete | 2026-12-03; 74 JVM tests. Device: A1, 2 min P1 and P2 pass (16-bit grid, 0 drops, no gaps, 11.52 MB/min, no built-in mic tail on unplug). Default file format is 16-bit WAV, bit-exact to the HAL |
 | 07 Mono split | Complete | 2026-12-03; 81 JVM tests. `--es output stereo|split|both`; device: `both` gives three valid 16-bit files of equal length, mono files byte-identical to the stereo channels; split P2 stops both files at the same frame with no built-in mic tail |
-| 08 File rotation | Not started | Part length and the 4 GB limit |
+| 08 File rotation | Complete | 2026-12-03; 87 JVM tests. `--ei partMinutes`; parts switch between blocks on the writer thread, and also at the WAV size limit. Device: 170 s at 1-minute parts in `both` mode gives 3 parts x 3 files, all valid 16-bit, 2,880,000 + 2,880,000 + 2,376,960 frames = frames captured, 0 drops |
 | 09 Recorder screen | Not started | Record button, meters, gain-staging hint; diagnostics becomes secondary |
 | 10 Recordings list and playback | Not started | MediaStore list, play, rename, share, trash |
 | 11 FLAC export | Not started, optional | Spike first: MediaCodec output format |

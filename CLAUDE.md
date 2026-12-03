@@ -52,8 +52,8 @@ $env:JAVA_HOME = 'D:\Tools\android-build\jdk'
 ## Architecture (single `app` module)
 
 ```
-audio/    UsbCaptureEngine, PcmBlockReader, WavWriter, WavTrack, WavHeader, UsbInputDevices, LevelMeter, CaptureEvent
-service/  CaptureService (foreground, type microphone)
+audio/    UsbCaptureEngine, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, UsbInputDevices, LevelMeter, CaptureEvent
+service/  CaptureService (foreground, type microphone), CaptureSessionFiles
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture)
 ui/       DiagnosticsScreen, DiagnosticsViewModel
 ```
