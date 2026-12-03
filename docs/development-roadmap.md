@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Milestone 1: Path A measurement harness
 
@@ -42,7 +42,7 @@ Plan: `plans/261203-1659-in-app-video-recording/plan.md`
 | 13 Video-only recording started with the audio capture | Complete | 148 JVM tests. Device: 1 min take gives a portrait H.264 1080p MP4 (video only) and a clean 16-bit WAV; tab close, Home, notification Stop and USB unplug end both. Audio refused or rerouted means no video; timestamps moved to 15, video take naming to 16 |
 | 14 WAV to AAC and remux into the final MP4 | Complete | 2026-12-03; 159 JVM tests. Device: 32 s take muxed in 3.7 s into H.264 1080p + AAC-LC 48 kHz stereo 256 kb/s, AAC levels match the WAV per channel; WAV kept; offset 0 until phase 15 |
 | 15 A/V sync | Not started | Target ±20 ms, no drift over 10 min |
-| 16 Library Video section, failure handling, device tests | Not started | Video kept apart from audio: own tab, own folders, own Library section |
+| 16 Library Video section, failure handling, device tests | In progress | 2026-12-04; 162 JVM tests. Library Audio / Video switch; video takes with thumbnail (opens in the phone's player) and WAV playback, checked on the S22. Still open: share/delete/rename, mux retry, thermal/space, long-take report |
 
 ## Open questions
 

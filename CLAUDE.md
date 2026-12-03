@@ -55,12 +55,12 @@ python -m unittest discover -s scripts  # analyze-wav.py tests (generated WAVs)
 ## Architecture (single `app` module)
 
 ```
-MainActivity, RecordPermissionRequester
+MainActivity, RecordPermissionRequester, CameraPermissionRequester, ShareIntents, DebugAutostartIntent
 audio/    UsbCaptureEngine, SilenceWatch, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles
-storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions, TakeName, VideoStore (Movies/UsbCapture)
+storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions, TakeName, VideoStore (Movies/UsbCapture), VideoLibrary
 video/    CameraController, VideoTake, PcmSource, AacEncoder, VideoMuxer, TakeFinisher, TakeReport
-ui/       VideoScreen/ViewModel, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
+ui/       VideoScreen/ViewModel, VideoOverlays, VideoLibraryViewModel/List, VideoTakeCard, PlaybackRow, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

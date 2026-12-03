@@ -1,5 +1,17 @@
 # Project Changelog
 
+## 2026-12-04
+
+### Added (Library: video takes)
+- The Library has an "Audio | Video" switch. The Video section lists video takes newest first: a thumbnail that opens the MP4 in the phone's video player, the title, date, duration and size, and the take's WAV with play/pause and seek (same output choice as the Audio section). A take missing its MP4 or its WAV is still listed with a note. Switching sections stops playback.
+- The play/seek row is shared by the Audio and Video cards (`PlaybackRow`). Share and the debug autostart parsing moved out of `MainActivity` (`ShareIntents.kt`, `DebugAutostartIntent.kt`), which is back under 200 lines.
+- Verified: build, 162 JVM tests (3 new for pairing MP4s and WAVs), lint. Checked on the S22: 10 takes listed with thumbnails; the WAV plays, seeks and replays from the end; switching to Audio stops it; the thumbnail opens the MP4 in the phone's player and stops the WAV.
+
+### Changed (Video tab layout)
+- The Video tab is now a full-screen preview with camera-app controls over the picture: the USB interface name (green dot when ready) top left, the elapsed time with a blinking red dot while recording top right, a round shutter button bottom centre in the Record button's style (steel ring, gold-to-red disc that shrinks to a square while recording, greyed while it cannot be used), raised 10dp above the bottom edge and a flip-camera button beside it (hidden during a take). The level meters (Input 1, Input 2, clip lamps) are gone from this tab; they stay on the Record tab.
+- One status line over the picture replaces the text under the preview: camera errors, "Starting…", "Saving…", "Adding the sound… NN%", a missing USB interface or microphone permission, and why the last take stopped.
+- Checked on the S22: without the Scarlett, the dimmed shutter and the missing-interface line; with it, ready / recording (timer, stop square, flip button hidden) / "Adding the sound… 71%" / done; take `261204-062139` muxed in 1.4 s.
+
 ## 2026-12-03
 
 ### Added (Milestone 3, phase 14: sound in the MP4)

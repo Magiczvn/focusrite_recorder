@@ -4,7 +4,7 @@
 - [plan.md](plan.md), `ui/RecordingsScreen.kt`, `ui/RecordingCard.kt`, `storage/RecordingSessions.kt`
 
 ## Overview
-Priority: medium | Status: Not started
+Priority: medium | Status: In progress (Video section: watch and listen done 2026-12-04, device check pending)
 Show video takes in the Library with their WAV, and harden the long-take cases.
 
 ## Key insights
@@ -28,8 +28,11 @@ Show video takes in the Library with their WAV, and harden the long-take cases.
 5. Device tests: 30-min 1080p30 take (temperature, dropped blocks, file sizes), unplug mid-take, leave app mid-take, low-space simulation.
 
 ## Todo list
-- [ ] Grouping and repository changes + tests
-- [ ] Card UI, open/share
+- [x] Grouping and repository changes + tests: `VideoLibrary` lists MP4s in `Movies/UsbCapture` (pending ones excluded) and joins them by title with WAV takes from `Recordings/UsbCapture/Video` (`RecordingRepository.load(folder)`); `VideoTakeItem.join` + 3 tests. Named `VideoLibrary`, not `VideoRepository`
+- [x] Library "Audio | Video" switch beside the title; switching stops playback in both sections
+- [x] Video card: thumbnail (`ContentResolver.loadThumbnail`) that opens the MP4 in the phone's player (`ACTION_VIEW`, read grant on that file only); the WAV with play/pause and seek (`PlaybackRow`, extracted from the Audio card and shared); takes missing their MP4 or WAV are still listed with a note
+- [x] Device check of the Video section (2026-12-04, S22): 10 takes listed with thumbnails; WAV play, seek and replay from the end; switching to Audio stops it; the thumbnail opens the MP4 in the phone's player (VLC) and stops the WAV
+- [ ] Share and delete for video takes
 - [ ] Name dialog after a video take (moved from phase 13) and rename of MP4 + WAV together
 - [ ] Mux retry
 - [ ] Thermal and space watches
