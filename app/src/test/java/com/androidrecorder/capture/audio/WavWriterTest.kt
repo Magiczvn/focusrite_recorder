@@ -21,7 +21,7 @@ import java.nio.file.StandardOpenOption.WRITE
 import kotlin.math.PI
 import kotlin.math.sin
 
-class WavFloatWriterTest {
+class WavWriterTest {
     @get:Rule
     val temp = TemporaryFolder()
 
@@ -36,7 +36,7 @@ class WavFloatWriterTest {
     @Test
     fun headerDescribesFloatStereoFile() {
         val path = newPath()
-        WavFloatWriter(open(path), sampleRate = 48_000, channels = 2).apply {
+        WavWriter(open(path), sampleRate = 48_000, channels = 2).apply {
             start()
             assertTrue(offer(FloatArray(200), 200))
             close()
@@ -66,7 +66,7 @@ class WavFloatWriterTest {
         val path = newPath()
         val first = floatArrayOf(0.25f, -0.5f, 1.0f, -1.0f)
         val second = floatArrayOf(0.125f, 0f, 99f, 99f)
-        WavFloatWriter(open(path), sampleRate = 44_100, channels = 2).apply {
+        WavWriter(open(path), sampleRate = 44_100, channels = 2).apply {
             start()
             offer(first, first.size)
             offer(second, 2)
@@ -81,7 +81,7 @@ class WavFloatWriterTest {
     @Test
     fun headerIsValidBeforeCloseSoAKilledProcessLeavesAReadableFile() {
         val path = newPath()
-        val writer = WavFloatWriter(open(path), sampleRate = 48_000, channels = 2, headerIntervalMs = 0)
+        val writer = WavWriter(open(path), sampleRate = 48_000, channels = 2, headerIntervalMs = 0)
         writer.start()
         repeat(3) { writer.offer(FloatArray(64), 64) }
         try {
@@ -101,7 +101,7 @@ class WavFloatWriterTest {
     @Test
     fun fullQueueDropsAndCountsBlocksWithoutBlocking() {
         val path = newPath()
-        val writer = WavFloatWriter(open(path), sampleRate = 48_000, channels = 2, queueCapacity = 2)
+        val writer = WavWriter(open(path), sampleRate = 48_000, channels = 2, queueCapacity = 2)
         // Not started yet, so nothing drains the queue: this is a stalled writer.
         val accepted = (1..5).count { writer.offer(FloatArray(8), 8) }
         assertEquals(2, accepted)
@@ -115,7 +115,7 @@ class WavFloatWriterTest {
     @Test
     fun sizeLimitStopsWritingAndLeavesAConsistentHeader() {
         val path = newPath()
-        val writer = WavFloatWriter(open(path), sampleRate = 48_000, channels = 2, maxDataBytes = 80)
+        val writer = WavWriter(open(path), sampleRate = 48_000, channels = 2, maxDataBytes = 80)
         writer.offer(FloatArray(16), 16)
         writer.offer(FloatArray(16), 16)
         writer.close()
@@ -127,7 +127,7 @@ class WavFloatWriterTest {
 
     @Test
     fun offersAfterCloseAreRejectedAndNotCountedAsDrops() {
-        val writer = WavFloatWriter(open(newPath()), sampleRate = 48_000, channels = 1)
+        val writer = WavWriter(open(newPath()), sampleRate = 48_000, channels = 1)
         writer.start()
         writer.close()
         assertFalse(writer.offer(FloatArray(4), 4))
@@ -144,7 +144,7 @@ class WavFloatWriterTest {
         val path = Paths.get(System.getProperty("java.io.tmpdir"), "usb-capture-harness-sample.wav")
         val rate = 48_000
         val block = FloatArray(960)
-        WavFloatWriter(open(path), sampleRate = rate, channels = 2).apply {
+        WavWriter(open(path), sampleRate = rate, channels = 2).apply {
             start()
             var frame = 0
             repeat(rate / (block.size / 2)) {

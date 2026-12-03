@@ -68,11 +68,12 @@ class AutostartRequestTest {
     }
 
     @Test
-    fun encodingDefaultsToFloatAndAcceptsTheIntegerEncodings() {
-        assertEquals(CaptureEncoding.FLOAT, (parse() as AutostartRequest.Valid).encoding)
+    fun encodingDefaultsToPcm16AndAcceptsTheOthers() {
+        assertEquals(CaptureEncoding.PCM_16, (parse() as AutostartRequest.Valid).encoding)
+        assertEquals(CaptureEncoding.FLOAT, (parse(encoding = "float") as AutostartRequest.Valid).encoding)
         assertEquals(CaptureEncoding.PCM_32, (parse(encoding = "pcm_32") as AutostartRequest.Valid).encoding)
         assertEquals(CaptureEncoding.PCM_24_PACKED, (parse(encoding = " PCM_24_Packed ") as AutostartRequest.Valid).encoding)
-        assertRejected(parse(encoding = "pcm_16"), "encoding")
+        assertRejected(parse(encoding = "pcm_8"), "encoding")
     }
 
     @Test

@@ -19,7 +19,7 @@ import com.androidrecorder.capture.audio.LevelMeter
 import com.androidrecorder.capture.audio.UsbCaptureEngine
 import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
-import com.androidrecorder.capture.audio.WavFloatWriter
+import com.androidrecorder.capture.audio.WavWriter
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
 
@@ -130,11 +130,11 @@ class CaptureService : Service() {
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig): RecordingTarget? {
         var target: RecordingTarget? = null
-        var newWriter: WavFloatWriter? = null
+        var newWriter: WavWriter? = null
         try {
             val created = store.create(config.sampleRate)
             target = created
-            val createdWriter = WavFloatWriter(created.channel, config.sampleRate, CaptureConfig.CHANNEL_COUNT)
+            val createdWriter = WavWriter(created.channel, config.sampleRate, CaptureConfig.CHANNEL_COUNT, config.encoding.fileFormat)
             newWriter = createdWriter
             val newMeter = LevelMeter(CaptureConfig.CHANNEL_COUNT)
             engine.start(device, config, createdWriter, newMeter)

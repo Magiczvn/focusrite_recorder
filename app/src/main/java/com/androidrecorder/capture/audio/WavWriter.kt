@@ -14,33 +14,36 @@ import kotlin.concurrent.thread
 class WavSizeLimitException(limitBytes: Long) : IOException("WAV data limit of $limitBytes bytes reached")
 
 /**
- * Writes interleaved float32 audio to a WAV file from its own thread.
+ * Writes interleaved audio in [format] to a WAV file from its own thread.
  *
- * [offer] never blocks: when the queue is full the block is dropped and counted. The header is
- * rewritten every [headerIntervalMs] with a positional write, so a killed process leaves a file
- * whose declared size is at most that far behind the data. Owns [channel] and closes it, also
- * when construction fails.
+ * Blocks travel in pooled buffers: at most [queueCapacity] are ever allocated, and once the pool
+ * has warmed up [offer] allocates nothing. [offer] never blocks: when no buffer is free the block
+ * is dropped and counted. The header is rewritten every [headerIntervalMs] with a positional
+ * write, so a killed process leaves a file whose declared size is at most that far behind the
+ * data. Owns [channel] and closes it, also when construction fails.
  *
  * Single producer: [offer] and [close] must be called from the same thread, or [close] only after
  * the producer has stopped. A block offered concurrently with [close] may be accepted and lost.
  */
-class WavFloatWriter(
+class WavWriter(
     private val channel: FileChannel,
     private val sampleRate: Int,
     private val channels: Int,
-    queueCapacity: Int = 256,
+    val format: SampleFormat = SampleFormat.FLOAT_32,
+    private val queueCapacity: Int = 256,
     private val headerIntervalMs: Long = 2_000,
-    maxDataBytes: Long = MAX_WAV_DATA_BYTES,
+    maxDataBytes: Long = WavHeader.MAX_DATA_BYTES,
 ) : Closeable {
-    private val frameBytes = channels * BYTES_PER_SAMPLE
+    private val frameBytes = channels * format.bytesPerSample
     private var dataLimit = 0L
-    private val queue = ArrayBlockingQueue<FloatArray>(queueCapacity)
+    private val filled = ArrayBlockingQueue<ByteBuffer>(queueCapacity)
+    private val free = ArrayBlockingQueue<ByteBuffer>(queueCapacity)
+    private var allocated = 0
     private val dropped = AtomicLong()
     private val frames = AtomicLong()
     private val closing = AtomicBoolean(false)
     private var worker: Thread? = null
     private var dataBytes = 0L
-    private var buffer = ByteBuffer.allocateDirect(0)
 
     /** Set when writing stopped early (I/O error or size limit). Offers are rejected afterwards. */
     @Volatile
@@ -54,7 +57,8 @@ class WavFloatWriter(
         try {
             require(sampleRate > 0) { "sampleRate must be positive, was $sampleRate" }
             require(channels > 0) { "channels must be positive, was $channels" }
-            require(maxDataBytes in frameBytes.toLong()..MAX_WAV_DATA_BYTES) { "maxDataBytes out of range: $maxDataBytes" }
+            require(queueCapacity > 0) { "queueCapacity must be positive, was $queueCapacity" }
+            require(maxDataBytes in frameBytes.toLong()..WavHeader.MAX_DATA_BYTES) { "maxDataBytes out of range: $maxDataBytes" }
             dataLimit = maxDataBytes / frameBytes * frameBytes
             writeHeader()
         } catch (e: Exception) {
@@ -68,12 +72,20 @@ class WavFloatWriter(
         worker = thread(name = "wav-writer") { drain() }
     }
 
-    /** Copies [count] samples and queues them. Returns false if the block was dropped or rejected. */
+    /** Queues [count] float samples. Returns false if the block was dropped or rejected. */
     fun offer(samples: FloatArray, count: Int): Boolean {
-        if (closing.get() || failure != null) return false
-        if (queue.offer(samples.copyOf(count))) return true
-        dropped.incrementAndGet()
-        return false
+        check(format == SampleFormat.FLOAT_32) { "writer expects $format samples" }
+        val block = acquire(count * Float.SIZE_BYTES) ?: return false
+        for (i in 0 until count) block.putFloat(i * Float.SIZE_BYTES, samples[i])
+        return submit(block, count * Float.SIZE_BYTES)
+    }
+
+    /** Queues [count] 16-bit samples. Returns false if the block was dropped or rejected. */
+    fun offer(samples: ShortArray, count: Int): Boolean {
+        check(format == SampleFormat.PCM_16) { "writer expects $format samples" }
+        val block = acquire(count * Short.SIZE_BYTES) ?: return false
+        for (i in 0 until count) block.putShort(i * Short.SIZE_BYTES, samples[i])
+        return submit(block, count * Short.SIZE_BYTES)
     }
 
     /** Writes everything still queued, finalises the header and closes the channel. */
@@ -82,11 +94,35 @@ class WavFloatWriter(
         worker?.join() ?: drain()
     }
 
+    /** A free pooled buffer of at least [bytes], or null (counted as a drop) when the pool is exhausted. */
+    private fun acquire(bytes: Int): ByteBuffer? {
+        if (closing.get() || failure != null) return null
+        var block = free.poll()
+        if (block == null && allocated < queueCapacity) {
+            allocated++
+            block = newBlock(bytes)
+        }
+        if (block == null) {
+            dropped.incrementAndGet()
+            return null
+        }
+        // A larger block than before (not expected with a fixed read size) replaces the buffer once.
+        return if (block.capacity() < bytes) newBlock(bytes) else block
+    }
+
+    private fun submit(block: ByteBuffer, bytes: Int): Boolean {
+        block.clear().limit(bytes)
+        // Never fails: at most queueCapacity buffers exist, so `filled` always has room.
+        return filled.offer(block)
+    }
+
+    private fun newBlock(bytes: Int): ByteBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
     private fun drain() {
         var lastHeaderNanos = System.nanoTime()
         try {
             while (true) {
-                val block = queue.poll(POLL_MS, TimeUnit.MILLISECONDS)
+                val block = filled.poll(POLL_MS, TimeUnit.MILLISECONDS)
                 if (block == null) {
                     if (closing.get()) break else continue
                 }
@@ -98,7 +134,7 @@ class WavFloatWriter(
                 }
             }
             // Anything queued between the last poll and close() being observed.
-            while (true) writeBlock(queue.poll() ?: break)
+            while (true) writeBlock(filled.poll() ?: break)
         } catch (e: IOException) {
             failure = e
         } catch (e: InterruptedException) {
@@ -117,61 +153,24 @@ class WavFloatWriter(
         }
     }
 
-    private fun writeBlock(block: FloatArray) {
-        val bytes = block.size * BYTES_PER_SAMPLE
+    private fun writeBlock(block: ByteBuffer) {
+        val bytes = block.remaining()
         if (dataBytes + bytes > dataLimit) throw WavSizeLimitException(dataLimit)
-        if (buffer.capacity() < bytes) buffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        buffer.clear()
-        buffer.asFloatBuffer().put(block)
-        buffer.limit(bytes)
-        var position = HEADER_BYTES + dataBytes
-        while (buffer.hasRemaining()) position += channel.write(buffer, position)
+        var position = WavHeader.BYTES + dataBytes
+        while (block.hasRemaining()) position += channel.write(block, position)
         dataBytes += bytes
         frames.set(dataBytes / frameBytes)
+        free.offer(block)
     }
 
     private fun writeHeader() {
-        val header = buildHeader(dataBytes, sampleRate, channels)
+        val header = WavHeader.build(dataBytes, sampleRate, channels, format)
         var position = 0L
         while (header.hasRemaining()) position += channel.write(header, position)
     }
 
-    companion object {
-        const val HEADER_BYTES = 44
-        const val BYTES_PER_SAMPLE = 4
-
-        /** RIFF sizes are unsigned 32-bit; the RIFF size field also counts 36 header bytes. */
-        const val MAX_WAV_DATA_BYTES = 0xFFFF_FFFFL - (HEADER_BYTES - 8)
-
-        /** The 44-byte header for [dataBytes] of float32 audio. Size fields are unsigned 32-bit. */
-        internal fun buildHeader(dataBytes: Long, sampleRate: Int, channels: Int): ByteBuffer {
-            require(dataBytes in 0..MAX_WAV_DATA_BYTES) { "dataBytes out of range: $dataBytes" }
-            val frameBytes = channels * BYTES_PER_SAMPLE
-            return ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN).apply {
-                put(RIFF)
-                putInt((HEADER_BYTES - 8 + dataBytes).toInt())
-                put(WAVE)
-                put(FMT)
-                putInt(FMT_CHUNK_BYTES)
-                putShort(FORMAT_IEEE_FLOAT)
-                putShort(channels.toShort())
-                putInt(sampleRate)
-                putInt(sampleRate * frameBytes)
-                putShort(frameBytes.toShort())
-                putShort((BYTES_PER_SAMPLE * 8).toShort())
-                put(DATA)
-                putInt(dataBytes.toInt())
-                flip()
-            }
-        }
-
-        private const val FMT_CHUNK_BYTES = 16
-        private const val FORMAT_IEEE_FLOAT: Short = 3
-        private const val POLL_MS = 100L
-        private const val NANOS_PER_MS = 1_000_000L
-        private val RIFF = "RIFF".toByteArray(Charsets.US_ASCII)
-        private val WAVE = "WAVE".toByteArray(Charsets.US_ASCII)
-        private val FMT = "fmt ".toByteArray(Charsets.US_ASCII)
-        private val DATA = "data".toByteArray(Charsets.US_ASCII)
+    private companion object {
+        const val POLL_MS = 100L
+        const val NANOS_PER_MS = 1_000_000L
     }
 }

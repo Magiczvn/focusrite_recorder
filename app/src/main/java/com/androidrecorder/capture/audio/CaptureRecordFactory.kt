@@ -59,6 +59,7 @@ internal object CaptureRecordFactory {
     }
 
     private fun CaptureEncoding.toAudioFormat(): Int = when (this) {
+        CaptureEncoding.PCM_16 -> AudioFormat.ENCODING_PCM_16BIT
         CaptureEncoding.FLOAT -> AudioFormat.ENCODING_PCM_FLOAT
         CaptureEncoding.PCM_32 -> AudioFormat.ENCODING_PCM_32BIT
         CaptureEncoding.PCM_24_PACKED -> AudioFormat.ENCODING_PCM_24BIT_PACKED

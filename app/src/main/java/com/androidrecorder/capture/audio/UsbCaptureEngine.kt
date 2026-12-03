@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
  * Captures PCM from one USB input through [AudioRecord] and hands it on as float.
  *
  * The read loop only reads, meters and hands blocks to the writer queue. Once [start] returns
- * normally the engine owns the [WavFloatWriter] and closes it when the loop ends; if [start]
+ * normally the engine owns the [WavWriter] and closes it when the loop ends; if [start]
  * throws, the caller still owns it. One capture at a time: [start] fails until the previous
  * loop has fully exited, which [join] reports.
  */
@@ -39,7 +39,7 @@ class UsbCaptureEngine(
     val isRunning: Boolean get() = synchronized(lock) { session?.thread?.isAlive == true }
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    fun start(device: AudioDeviceInfo, config: CaptureConfig, writer: WavFloatWriter, meter: LevelMeter) {
+    fun start(device: AudioDeviceInfo, config: CaptureConfig, writer: WavWriter, meter: LevelMeter) {
         synchronized(lock) {
             check(session?.thread?.isAlive != true) { "previous capture has not finished" }
             val opened = CaptureRecordFactory.open(audioManager, device, config)
@@ -102,13 +102,12 @@ class UsbCaptureEngine(
         opened: OpenedRecord,
         encoding: CaptureEncoding,
         routingListener: AudioRouting.OnRoutingChangedListener,
-        writer: WavFloatWriter,
+        writer: WavWriter,
         meter: LevelMeter,
     ) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val record = opened.record
         val reader = PcmBlockReader(encoding, opened.bufferSamples, CaptureConfig.CHANNEL_COUNT)
-        val buffer = reader.out
         val startNanos = System.nanoTime()
         var reason = StopReason.REQUESTED
         var deviceFormatReported = false
@@ -120,8 +119,7 @@ class UsbCaptureEngine(
                     // service stops the capture on the RoutingChanged event.
                     continue
                 } else if (count > 0) {
-                    meter.process(buffer, count)
-                    writer.offer(buffer, count)
+                    reader.forward(count, meter, writer)
                     if (!deviceFormatReported) {
                         // One-off platform query once audio is flowing; not repeated per block.
                         deviceFormatReported = true

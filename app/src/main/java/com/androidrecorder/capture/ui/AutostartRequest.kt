@@ -10,7 +10,7 @@ import com.androidrecorder.capture.audio.SourceChoice
  *
  * `adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10`
  *
- * Optional: `--ei deviceId <id>`, `--es encoding float|pcm_32|pcm_24_packed` (default float),
+ * Optional: `--ei deviceId <id>`, `--es encoding pcm_16|float|pcm_32|pcm_24_packed` (default pcm_16),
  * `--es layout stereo|index` (default stereo).
  *
  * Honoured only in debug builds. The launcher activity is exported, so in a release build any app
@@ -26,7 +26,7 @@ sealed interface AutostartRequest {
         val source: SourceChoice,
         val seconds: Int,
         val deviceId: Int?,
-        val encoding: CaptureEncoding = CaptureEncoding.FLOAT,
+        val encoding: CaptureEncoding = CaptureEncoding.PCM_16,
         val layout: ChannelLayout = ChannelLayout.STEREO,
     ) : AutostartRequest
 
@@ -64,7 +64,7 @@ sealed interface AutostartRequest {
                 SourceChoice.entries.firstOrNull { it.name.equals(source.trim(), ignoreCase = true) }
                     ?: return Rejected("source must be one of ${SourceChoice.entries.map { it.name.lowercase() }}, was \"$source\"")
             }
-            val encodingChoice = enumExtra(encoding, CaptureEncoding.FLOAT)
+            val encodingChoice = enumExtra(encoding, CaptureEncoding.PCM_16)
                 ?: return Rejected("encoding must be one of ${CaptureEncoding.entries.map { it.name.lowercase() }}, was \"$encoding\"")
             val layoutChoice = enumExtra(layout, ChannelLayout.STEREO)
                 ?: return Rejected("layout must be one of ${ChannelLayout.entries.map { it.name.lowercase() }}, was \"$layout\"")

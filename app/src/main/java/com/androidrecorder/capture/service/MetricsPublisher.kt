@@ -2,11 +2,11 @@ package com.androidrecorder.capture.service
 
 import android.os.Handler
 import com.androidrecorder.capture.audio.LevelMeter
-import com.androidrecorder.capture.audio.WavFloatWriter
+import com.androidrecorder.capture.audio.WavWriter
 
 /** Polls the meter and writer of the running capture into [CaptureState] on the main thread. */
 internal class MetricsPublisher(private val handler: Handler) {
-    private var writer: WavFloatWriter? = null
+    private var writer: WavWriter? = null
     private var meter: LevelMeter? = null
 
     private val ticker = object : Runnable {
@@ -16,7 +16,7 @@ internal class MetricsPublisher(private val handler: Handler) {
         }
     }
 
-    fun start(writer: WavFloatWriter, meter: LevelMeter) {
+    fun start(writer: WavWriter, meter: LevelMeter) {
         stop()
         this.writer = writer
         this.meter = meter

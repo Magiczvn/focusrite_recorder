@@ -3,14 +3,15 @@ package com.androidrecorder.capture.audio
 enum class SourceChoice { AUTO, UNPROCESSED, VOICE_RECOGNITION, MIC }
 
 /**
- * The encoding the app asks [android.media.AudioRecord] for. The file is float32 in every case;
- * integer encodings are converted per block. The choice matters because audio policy picks the
- * input mix port (and so the HAL format) from the requested encoding.
+ * The encoding the app asks [android.media.AudioRecord] for. PCM_16 is written as 16-bit WAV,
+ * bit-exact to what the HAL delivers on the reference phone (Phase 05). The others are diagnostics
+ * variables: written as float32, integer encodings converted per block.
  */
-enum class CaptureEncoding(val bytesPerSample: Int) {
-    FLOAT(4),
-    PCM_32(4),
-    PCM_24_PACKED(3),
+enum class CaptureEncoding(val bytesPerSample: Int, val fileFormat: SampleFormat) {
+    PCM_16(2, SampleFormat.PCM_16),
+    FLOAT(4, SampleFormat.FLOAT_32),
+    PCM_32(4, SampleFormat.FLOAT_32),
+    PCM_24_PACKED(3, SampleFormat.FLOAT_32),
 }
 
 /**
@@ -26,7 +27,7 @@ enum class ChannelLayout { STEREO, INDEX }
 data class CaptureConfig(
     val sampleRate: Int,
     val source: SourceChoice = SourceChoice.AUTO,
-    val encoding: CaptureEncoding = CaptureEncoding.FLOAT,
+    val encoding: CaptureEncoding = CaptureEncoding.PCM_16,
     val layout: ChannelLayout = ChannelLayout.STEREO,
 ) {
     init {
