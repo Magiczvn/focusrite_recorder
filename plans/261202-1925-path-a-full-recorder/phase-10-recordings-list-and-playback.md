@@ -4,7 +4,7 @@
 - [plan.md](plan.md), `storage/RecordingStore.kt`, phases 07-08 (sessions with several files)
 
 ## Overview
-- Priority: P1. Status: Not started.
+- Priority: P1. Status: Complete (2026-12-03). 114 JVM tests, lint clean, device check passed except the killed-process file (covered by `WavHeaderReaderTest`).
 - List the app's recordings (MediaStore `Recordings/UsbCapture`), grouped by session, with duration, size and format. Play, rename, share and delete (trash).
 
 ## Key Insights
@@ -22,6 +22,11 @@
 - `RecordingRepository` queries MediaStore and reads WAV headers on a background dispatcher. The header parser is pure, shares its format logic with the writer, and is tested.
 - `RecordingsViewModel` plus `RecordingsScreen`, and a `PlaybackController` wrapping `MediaPlayer`, owned by the ViewModel and released in `onCleared`.
 
+## As built
+- No consent flow for rename: without storage permissions MediaStore only returns this installation's own items, which the app may update. Trash always goes through `MediaStore.createTrashRequest`; its system dialog is the delete confirmation. Files from a previous installation (uninstall, not `adb install -r`) are not listed.
+- Grouping uses the generic name pattern `<session>[-partNN][-mic|-inst].wav`; rename acts on the whole session and keeps the suffixes, so groups survive renaming.
+- The session model is pure (`RecordingSessions.kt`, MediaStore id instead of `Uri`) and tested.
+
 ## Related Code Files
 - Create: `storage/RecordingRepository.kt`, `audio/WavHeaderReader.kt`, `ui/RecordingsScreen.kt`, `ui/RecordingsViewModel.kt`, `ui/PlaybackController.kt`
 - Modify: `AppNavigation.kt`, manifest (`<queries>` only if share needs it), strings
@@ -35,12 +40,12 @@
 5. Device check, including a file left by a killed process (`adb shell am kill` during a capture).
 
 ## Todo List
-- [ ] WavHeaderReader (tests)
-- [ ] Repository and grouping (tests)
-- [ ] List and playback
-- [ ] Rename, share, trash
-- [ ] Device check including an incomplete file
-- [ ] Docs updated
+- [x] WavHeaderReader (tests)
+- [x] Repository and grouping (tests)
+- [x] List and playback
+- [x] Rename, share, trash
+- [x] Device check (2026-12-03: Phase 06-09 recordings listed with correct durations, playback to the speaker, rename of a session, trash moved all 9 files of a split+parts session to the MediaStore trash with a 30-day expiry). Not run on the device: a file left by a killed process (needs the interface attached); the incomplete-header logic is covered by `WavHeaderReaderTest`
+- [x] Docs updated
 
 ## Success Criteria
 - Recordings from phases 06-08 are listed correctly; playback works; share opens the system sheet; trash removes an item and the system trash can restore it.

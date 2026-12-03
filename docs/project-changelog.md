@@ -2,6 +2,9 @@
 
 ## 2026-12-03
 
+### Added (Phase 10)
+- Recordings tab: the app's recordings grouped by session (split files and parts together), duration and format from the WAV header, an "incomplete" flag when the header does not match the data, play/pause/seek, rename of a whole session, share with a per-URI read grant, and trash through the system request (MediaStore keeps trashed items 30 days). Playback stops when a capture starts. 114 JVM unit tests.
+
 ### Added (Phase 09)
 - Recorder screen as the start screen: one-tap Record/Stop, elapsed time, Mic and Inst meters (-60..0 dBFS, -12..-6 target band, 2 s peak hold, clip latch cleared by tap, gain hint), plain-language messages, saved output mode and part length. Diagnostics moves to a second tab. 103 JVM unit tests.
 
