@@ -29,8 +29,8 @@ class RecorderUiStateTest {
     }
 
     @Test
-    fun elapsedTimeComesFromFramesWritten() {
-        assertEquals(90_500L, ready.copy(framesWritten = 48_000L * 90 + 24_000).elapsedMs)
+    fun elapsedTimeIsWholeSeconds() {
+        assertEquals(90_000L, ready.copy(elapsedSeconds = 90).elapsedMs)
         assertEquals("0:01:30", formatElapsed(90_500))
         assertEquals("2:00:00", formatElapsed(7_200_000))
     }
@@ -49,7 +49,7 @@ class RecorderUiStateTest {
     }
 
     @Test
-    fun unpluggingExplainsTheStopAndThatOnlyUsbAudioWasKept() {
+    fun unpluggingExplainsTheStopAndThatTheEndMayHoldTheOtherInput() {
         val status = CaptureStatus(
             phase = CapturePhase.FINISHED,
             filePaths = listOf("a.wav"),
@@ -62,7 +62,7 @@ class RecorderUiStateTest {
         assertTrue(message.isError)
         assertEquals(
             "Recording stopped: the audio moved away from the USB interface (to SM-S908E (type=15 id=22)); " +
-                "audio from that input was not recorded. Saved 1 file in Recordings/UsbCapture.",
+                "the end of the take may hold a moment of that input. Saved 1 file in Recordings/UsbCapture.",
             message.text,
         )
     }

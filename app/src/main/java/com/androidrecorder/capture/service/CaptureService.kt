@@ -47,7 +47,10 @@ class CaptureService : Service() {
     private var destroyed = false
 
     private val stopWatchdog = Runnable {
-        if (engine.isRunning) markStopTimedOut("watchdog", STOP_TIMEOUT_MS)
+        if (!engine.isRunning) return@Runnable
+        markStopTimedOut("watchdog", STOP_TIMEOUT_MS)
+        // A read that never returns keeps the thread from seeing the stop flag; stopping the record frees it.
+        CaptureLog.line("stop_abort", "at" to "watchdog", "aborted" to engine.abort())
     }
 
     private val timeLimitStop = Runnable { stopCapture(StopCause.TIME_LIMIT) }
@@ -115,15 +118,23 @@ class CaptureService : Service() {
             .getOrNull()
     }
 
-    /** Asks the capture to stop. The file is final only once [CaptureStatus.fileIsFinal] says so. */
-    fun stopCapture(cause: StopCause = StopCause.USER) {
-        val phase = CaptureState.status.value.phase
-        if (phase != CapturePhase.STARTING && phase != CapturePhase.RECORDING) return
+    /**
+     * Asks the capture to stop. The file is final only once [CaptureStatus.fileIsFinal] says so. Returns
+     * true if this call requested the stop. A repeated stop after the watchdog fired forces the record to stop.
+     */
+    fun stopCapture(cause: StopCause = StopCause.USER): Boolean {
+        val status = CaptureState.status.value
+        if (status.phase == CapturePhase.STOPPING && status.stopTimedOut) {
+            CaptureLog.line("stop_abort", "at" to "repeat", "aborted" to engine.abort())
+            return false
+        }
+        if (status.phase != CapturePhase.STARTING && status.phase != CapturePhase.RECORDING) return false
         CaptureLog.line("stop_requested", "cause" to cause)
         CaptureState.update { it.copy(phase = CapturePhase.STOPPING, stopCause = cause) }
         mainHandler.removeCallbacks(timeLimitStop)
         engine.stop()
         mainHandler.postDelayed(stopWatchdog, STOP_TIMEOUT_MS)
+        return true
     }
 
     /** Creates the session's files and starts the engine. Returns null after cleaning up if anything failed. */

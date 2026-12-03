@@ -28,6 +28,10 @@ data class CaptureStatus(
     val stopped: CaptureEvent.Stopped? = null,
     val error: String? = null,
     val warning: String? = null,
+    /** The platform is delivering zeros to this capture right now. */
+    val silenced: Boolean = false,
+    /** Frames written when the platform first silenced this capture; the take holds silence from there. */
+    val silencedAtFrames: Long? = null,
 ) {
     val isActive: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING || phase == CapturePhase.STOPPING
@@ -55,7 +59,8 @@ data class CaptureStatus(
             routedToRequested = event.routedToRequested,
             warning = routeWarning(event.routedDevice, event.routedToRequested),
         )
-        is CaptureEvent.DeviceFormat -> copy(deviceFormat = event, deviceFormatUnavailable = false)
+        is CaptureEvent.DeviceFormat -> copy(deviceFormat = event, deviceFormatUnavailable = false).silencedAt(event.silenced, 0)
+        is CaptureEvent.Silenced -> silencedAt(event.silenced, event.framesWritten)
         CaptureEvent.DeviceFormatUnavailable -> copy(deviceFormatUnavailable = true)
         is CaptureEvent.RoutingChanged -> if (!isCapturing) this else copy(
             routedDevice = event.routedDevice,
@@ -67,6 +72,9 @@ data class CaptureStatus(
         is CaptureEvent.WriteError -> copy(error = "file write failed: ${event.message}")
         is CaptureEvent.Stopped -> this
     }
+
+    private fun silencedAt(now: Boolean, frames: Long): CaptureStatus =
+        copy(silenced = now, silencedAtFrames = silencedAtFrames ?: frames.takeIf { now })
 
     /**
      * A capture must never continue from another known input, so that returns ROUTE_MISMATCH.

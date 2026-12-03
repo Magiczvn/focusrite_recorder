@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.PendingIntent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.storage.RecordingFile
@@ -21,39 +22,34 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class RecordingsUiState(
-    val sessions: List<RecordingSession> = emptyList(),
-    val loading: Boolean = true,
-    /** Paths (relative to shared storage) of the capture in progress; those files are still growing. */
-    val recordingPaths: Set<String> = emptySet(),
-    val playback: PlaybackState = PlaybackState(),
-    val playbackOutput: PlaybackOutput = PlaybackOutput.SPEAKER,
-) {
-    fun isBeingRecorded(session: RecordingSession): Boolean =
-        session.files.any { file -> recordingPaths.any { it.endsWith("/" + file.displayName) } }
-}
-
 /** The recordings list: loads on IO, reloads on MediaStore changes, owns playback. Main thread only. */
-class RecordingsViewModel(application: Application) : AndroidViewModel(application) {
+class RecordingsViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = RecordingRepository(application.contentResolver)
     private val playback = PlaybackController(application, viewModelScope)
     private val sessions = MutableStateFlow<List<RecordingSession>?>(null)
     private val playbackOutput = MutableStateFlow(PlaybackOutput.load(application).also { playback.output = it })
+    private val selected = MutableStateFlow<Set<String>>(emptySet())
+    private val listFailed = MutableStateFlow(false)
     private var reloadJob: Job? = null
     private val watch = repository.observe { reload(RELOAD_DEBOUNCE_MS) }
 
     val notices = Notices()
 
-    val uiState: StateFlow<RecordingsUiState> = combine(sessions, CaptureState.status, playback.state, playbackOutput) { list, status, play, output ->
+    val uiState: StateFlow<RecordingsUiState> = combine(
+        combine(sessions, listFailed, ::Pair), CaptureState.status, playback.state, playbackOutput, selected,
+    ) { (list, failed), status, play, output, picked ->
         RecordingsUiState(
             sessions = list.orEmpty(),
-            loading = list == null,
+            loading = list == null && !failed,
+            listFailed = list == null && failed,
             recordingPaths = if (status.isActive) status.filePaths.toSet() else emptySet(),
             playback = play,
             playbackOutput = output,
+            selected = picked,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RecordingsUiState())
 
@@ -85,10 +81,14 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
             delay(delayMs)
             // A newer reload cancels this one; that cancellation is not a listing failure.
             try {
-                sessions.value = withContext(Dispatchers.IO) { repository.load() }
+                val loaded = withContext(Dispatchers.IO) { repository.load() }
+                sessions.value = loaded
+                listFailed.value = false
+                selected.update { RecordingsUiState.prune(it, loaded) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                listFailed.value = true
                 show("Could not list recordings: ${e.message}", isError = true)
             }
         }
@@ -113,7 +113,7 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             try {
                 val renamed = withContext(Dispatchers.IO) { repository.rename(session, newTitle) }
-                show("Renamed $renamed ${if (renamed == 1) "file" else "files"}.")
+                show(if (renamed == 0) "The name did not change." else "Renamed $renamed ${if (renamed == 1) "file" else "files"}.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -129,13 +129,45 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
             show("Stop the recording before deleting it.")
             return null
         }
-        playback.stop()
-        return repository.trashRequest(session)
+        return trash(listOf(session))
+    }
+
+    /** One trash request for every selected session; null when nothing is selected. */
+    fun trashSelectedRequest(): PendingIntent? {
+        val picked = uiState.value.pickedForTrash()
+        return if (picked.isEmpty()) null else trash(picked)
     }
 
     fun onTrashResult(confirmed: Boolean) {
-        show(if (confirmed) "Moved to the trash." else "Nothing was deleted.")
+        // Kept in saved state: the system dialog can outlive this process.
+        val count = saved.remove<Int>(KEY_PENDING_TRASH) ?: 0
+        if (confirmed) {
+            show(if (count == 0) "Moved to the trash." else "Moved $count ${if (count == 1) "recording" else "recordings"} to the trash.")
+            selected.value = emptySet()
+        } else {
+            show("Nothing was deleted.")
+        }
         reload()
+    }
+
+    /** Starts selection mode on the first pick; the session being recorded cannot be picked. */
+    fun toggleSelection(session: RecordingSession) {
+        if (uiState.value.isBeingRecorded(session)) return show("Stop the recording before selecting it.")
+        selected.update { if (session.title in it) it - session.title else it + session.title }
+    }
+
+    fun selectAll() {
+        selected.value = uiState.value.selectableTitles()
+    }
+
+    fun clearSelection() {
+        selected.value = emptySet()
+    }
+
+    private fun trash(picked: List<RecordingSession>): PendingIntent {
+        playback.stop()
+        saved[KEY_PENDING_TRASH] = picked.size
+        return repository.trashRequest(picked)
     }
 
     fun shareUris(session: RecordingSession): List<Uri> = session.files.map(repository::uriOf)
@@ -144,5 +176,6 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
 
     private companion object {
         const val RELOAD_DEBOUNCE_MS = 500L
+        const val KEY_PENDING_TRASH = "pending_trash"
     }
 }

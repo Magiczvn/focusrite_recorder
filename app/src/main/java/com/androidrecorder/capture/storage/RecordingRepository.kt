@@ -48,25 +48,67 @@ class RecordingRepository(private val resolver: ContentResolver) {
     }
 
     /**
-     * Renames every file of [session] to [newTitle], keeping the part and track suffixes.
-     * Returns the number of files renamed; stops at the first failure and reports it.
+     * Renames every file of [session] to [newTitle], keeping the part and track suffixes. All or nothing:
+     * a name another take already uses is refused (MediaStore would store `name (1).wav` and split the
+     * take), and a failure part way renames the files already done back.
+     * Returns the number of files renamed, 0 when the name did not change.
      */
     fun rename(session: RecordingSession, newTitle: String): Int {
         val title = sanitizeTitle(newTitle)
-        require(title.isNotEmpty()) { "the name is empty" }
-        var renamed = 0
-        for (file in session.files) {
-            val values = ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, file.name.withSession(title)) }
-            if (resolver.update(uriOf(file), values, null, null) != 1) throw IOException("could not rename ${file.displayName}")
-            renamed++
+        RecordingName.titleProblem(title)?.let { throw IllegalArgumentException(it) }
+        if (title == session.title) return 0
+        val own = session.files.mapTo(HashSet()) { it.id }
+        clashingTitle(listNames().filterKeys { it !in own }.values, title)?.let {
+            throw IllegalArgumentException("a recording named \"$it\" already exists")
         }
-        CaptureLog.line("recordings_renamed", "from" to session.title, "to" to title, "files" to renamed)
-        return renamed
+        val done = ArrayList<RecordingFile>(session.files.size)
+        try {
+            for (file in session.files) {
+                setName(file, file.name.withSession(title))
+                done += file
+            }
+        } catch (e: Exception) {
+            val restored = done.asReversed().count { runCatching { setName(it, it.displayName) }.isSuccess }
+            CaptureLog.line("recordings_rename_failed", "from" to session.title, "to" to title, "restored" to restored, "of" to done.size)
+            val state = if (restored == done.size) "the recording keeps its old name" else "some files kept the new name"
+            throw IOException("${e.message ?: e.javaClass.simpleName}; $state", e)
+        }
+        CaptureLog.line("recordings_renamed", "from" to session.title, "to" to title, "files" to done.size)
+        return done.size
     }
 
-    /** A system request to move [session]'s files to the trash; the user confirms it. */
-    fun trashRequest(session: RecordingSession): PendingIntent =
-        MediaStore.createTrashRequest(resolver, session.files.map(::uriOf), true)
+    /** Renames one file and reads the name back, because MediaStore may store a different one without failing. */
+    private fun setName(file: RecordingFile, name: String) {
+        val uri = uriOf(file)
+        val values = ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, name) }
+        if (resolver.update(uri, values, null, null) != 1) throw IOException("could not rename ${file.displayName}")
+        val stored = storedName(uri)
+        if (stored != name) {
+            if (stored != null && stored != file.displayName) {
+                val original = ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, file.displayName) }
+                runCatching { resolver.update(uri, original, null, null) }
+            }
+            throw IOException("${file.displayName} was stored as ${stored ?: "an unknown name"}")
+        }
+    }
+
+    private fun storedName(uri: Uri): String? =
+        resolver.query(uri, arrayOf(MediaStore.Audio.Media.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    /** Display names of the app's files in the recordings folder, by MediaStore id. No header reads. */
+    private fun listNames(): Map<Long, String> {
+        val names = HashMap<Long, String>()
+        val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME)
+        resolver.query(collection, columns, "${MediaStore.Audio.Media.RELATIVE_PATH} = ?", arrayOf(RecordingStore.RELATIVE_DIR + "/"), null)
+            ?.use { cursor -> while (cursor.moveToNext()) cursor.getString(1)?.let { names[cursor.getLong(0)] = it } }
+        return names
+    }
+
+    /** One system request to move every file of [sessions] to the trash; the user confirms it once. */
+    fun trashRequest(sessions: List<RecordingSession>): PendingIntent =
+        MediaStore.createTrashRequest(resolver, sessions.flatMap { it.files }.map(::uriOf), true)
 
     /** Calls [onChange] on the main thread when MediaStore audio changes; close the result to stop. */
     fun observe(onChange: () -> Unit): AutoCloseable {
@@ -92,5 +134,12 @@ class RecordingRepository(private val resolver: ContentResolver) {
         /** File-name-safe title: no path separators or characters MediaStore rejects; at most 100 chars. */
         fun sanitizeTitle(raw: String): String =
             raw.trim().replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_").take(100).trimEnd('.', ' ')
+
+        /** The title of another take that [title] would collide with, or null. Shared storage ignores case. */
+        fun clashingTitle(otherNames: Collection<String>, title: String): String? =
+            otherNames.map { RecordingName.parse(it).session }.firstOrNull { it.equals(title, ignoreCase = true) }
+
+        /** What is wrong with [raw] as a take name once sanitised, or null; for the name dialogs. */
+        fun nameProblem(raw: String): String? = RecordingName.titleProblem(sanitizeTitle(raw))
     }
 }

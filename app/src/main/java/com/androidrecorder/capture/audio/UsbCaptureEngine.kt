@@ -24,11 +24,14 @@ class UsbCaptureEngine(
     private val audioManager: AudioManager,
     private val onEvent: (CaptureEvent) -> Unit,
 ) {
-    private class Session {
+    private class Session(val record: AudioRecord) {
         val stopRequested = AtomicBoolean(false)
 
         /** Set once the platform routes this record to another known device; later blocks are not ours. */
         val routedAway = AtomicBoolean(false)
+
+        /** Guarded by the engine lock: once true, nothing outside the capture thread may touch [record]. */
+        var released = false
         lateinit var thread: Thread
     }
 
@@ -45,7 +48,7 @@ class UsbCaptureEngine(
             val opened = CaptureRecordFactory.open(audioManager, device, config)
             val record = opened.record
             try {
-                val next = Session()
+                val next = Session(record)
                 val routingListener = AudioRouting.OnRoutingChangedListener { routing ->
                     val routed = routing.routedDevice
                     // One UI reroutes to the built-in mic on unplug instead of failing the read.
@@ -53,15 +56,19 @@ class UsbCaptureEngine(
                     if (routed != null && routed.id != device.id) next.routedAway.set(true)
                     onEvent(CaptureEvent.RoutingChanged(routed?.describe(), routed?.id == device.id, writer.framesWritten))
                 }
-                record.addOnRoutingChangedListener(routingListener, Handler(Looper.getMainLooper()))
+                val mainHandler = Handler(Looper.getMainLooper())
+                record.addOnRoutingChangedListener(routingListener, mainHandler)
+                val silenceWatch = SilenceWatch(record, mainHandler, { writer.framesWritten }, onEvent).also { it.register() }
                 record.startRecording()
                 check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "AudioRecord did not start recording" }
 
                 next.thread = thread(start = false, name = "usb-capture") {
-                    readLoop(next, opened, config.encoding, routingListener, writer, meter)
+                    readLoop(next, opened, config.encoding, Listeners(routingListener, silenceWatch), writer, meter)
                 }
                 writer.start()
                 val routed = record.routedDevice
+                // Another known device from the very start: nothing it delivers may reach the file.
+                if (routed != null && routed.id != device.id) next.routedAway.set(true)
                 onEvent(
                     CaptureEvent.Started(
                         requestedDevice = device.describe(),
@@ -90,6 +97,18 @@ class UsbCaptureEngine(
         synchronized(lock) { session?.stopRequested?.set(true) }
     }
 
+    /**
+     * Unblocks a capture thread stuck in [AudioRecord.read] after [stop]: stopping the record makes the
+     * read return. Safe to call at any time; does nothing once the thread has released the record.
+     * Returns false if there was nothing to abort. A writer stuck in storage I/O is not affected.
+     */
+    fun abort(): Boolean = synchronized(lock) {
+        val current = session ?: return false
+        if (current.released || !current.thread.isAlive) return false
+        current.stopRequested.set(true)
+        runCatching { current.record.stop() }.isSuccess
+    }
+
     /** Waits for the capture thread. Returns true once it has exited and the file is finalised. */
     fun join(timeoutMs: Long): Boolean {
         val thread = synchronized(lock) { session?.thread } ?: return true
@@ -101,7 +120,7 @@ class UsbCaptureEngine(
         session: Session,
         opened: OpenedRecord,
         encoding: CaptureEncoding,
-        routingListener: AudioRouting.OnRoutingChangedListener,
+        listeners: Listeners,
         writer: WavWriter,
         meter: LevelMeter,
     ) {
@@ -143,7 +162,9 @@ class UsbCaptureEngine(
             }
         } finally {
             // Each step is isolated so one failure cannot leak the record, the file or the Stopped event.
-            runCatching { record.removeOnRoutingChangedListener(routingListener) }
+            synchronized(lock) { session.released = true }
+            runCatching { record.removeOnRoutingChangedListener(listeners.routing) }
+            runCatching { listeners.silence.unregister() }
             runCatching { record.stop() }
             runCatching { record.release() }
             runCatching { writer.close() }
@@ -152,6 +173,8 @@ class UsbCaptureEngine(
             onEvent(CaptureEvent.Stopped(reason, writer.framesWritten, durationMs, writer.droppedBlocks, writerFailure))
         }
     }
+
+    private class Listeners(val routing: AudioRouting.OnRoutingChangedListener, val silence: SilenceWatch)
 
     private fun deviceFormatOf(record: AudioRecord): CaptureEvent {
         val active = record.activeRecordingConfiguration ?: return CaptureEvent.DeviceFormatUnavailable

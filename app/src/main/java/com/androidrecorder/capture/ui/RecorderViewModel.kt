@@ -10,7 +10,6 @@ import com.androidrecorder.capture.service.CapturePhase
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.CaptureStatus
 import com.androidrecorder.capture.service.StopCause
-import com.androidrecorder.capture.storage.RecordingName
 import com.androidrecorder.capture.storage.RecordingRepository
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -57,7 +56,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             input = inputs.firstOrNull(),
             settings = chosen,
             status = status,
-            framesWritten = metrics.framesWritten,
+            // Whole seconds: the screen recomposes once a second, not on every 100 ms metrics tick.
+            elapsedSeconds = metrics.framesWritten / RecorderSettings.SAMPLE_RATE,
             droppedBlocks = metrics.droppedBlocks,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RecorderUiState())
@@ -99,8 +99,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stop() {
-        nameOnFinish = true
-        connection.service.value?.stopCapture(StopCause.USER)
+        // Only a stop this tap actually requested asks for a name; a take that already ended does not.
+        if (connection.service.value?.stopCapture(StopCause.USER) == true) nameOnFinish = true
     }
 
     /** Renames the take that just stopped; a blank or unchanged name keeps the default. */
@@ -132,13 +132,12 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     /** Only a complete take is offered for naming; problems stay on screen as banners (see [RecorderUiState.messages]). */
     private fun onTakeEnded(status: CaptureStatus) {
-        val askName = nameOnFinish
+        val stoppedHere = nameOnFinish
         nameOnFinish = false
-        if (!status.fileIsFinal || !RecorderUiState(status = status).isCleanFinish) return
-        val title = status.filePaths.firstOrNull()?.substringAfterLast('/')?.let { RecordingName.parse(it).session }
-        when {
-            askName && title != null -> naming.value = title
-            else -> notices.show("Saved ${status.filePaths.size} ${if (status.filePaths.size == 1) "file" else "files"} in Recordings/UsbCapture.")
+        when (val outcome = TakeEnd.of(status, stoppedHere)) {
+            is TakeEnd.AskName -> naming.value = outcome.title
+            is TakeEnd.Saved -> notices.show("Saved ${outcome.files} ${if (outcome.files == 1) "file" else "files"} in Recordings/UsbCapture.")
+            TakeEnd.ShowBanners -> Unit
         }
     }
 

@@ -14,7 +14,8 @@ internal class CaptureSessionFiles(val firstPart: List<RecordingTarget>, val wri
 /**
  * Creates the files of a capture session. Parts are numbered from the start when they are timed
  * ([CaptureConfig.partMinutes]); otherwise only parts after the first carry a number.
- * [onPartOpened] is called on the writer thread for every part from 2 on.
+ * [onPartOpened] is called on the writer thread for every part from 2 on, once it is being written;
+ * a part whose switch failed is deleted instead and never announced.
  */
 internal fun RecordingStore.openSession(
     config: CaptureConfig,
@@ -28,10 +29,16 @@ internal fun RecordingStore.openSession(
         created.zip(files) { target, file -> WavOutput(target.channel, target.relativePath, file.sourceChannel) }
 
     val first = createPart(session, if (config.partMinutes != null) 1 else null, suffixes)
-    val rotation = Rotation(config.partFrames) { part ->
+    // Writer thread only, like every Rotation callback.
+    val pending = HashMap<Int, List<RecordingTarget>>()
+    val rotation = Rotation(
+        config.partFrames,
+        onPartReady = { part -> pending.remove(part)?.let { onPartOpened(part, it) } },
+        discardPart = { part -> pending.remove(part)?.let(::delete) },
+    ) { part ->
         // Writer thread: the MediaStore I/O of a new part never blocks the capture thread.
         val created = createPart(session, part, suffixes)
-        onPartOpened(part, created)
+        pending[part] = created
         outputs(created)
     }
     try {

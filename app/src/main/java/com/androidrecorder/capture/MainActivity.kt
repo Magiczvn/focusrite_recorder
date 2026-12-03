@@ -1,13 +1,9 @@
 package com.androidrecorder.capture
 
-import android.Manifest
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -18,7 +14,6 @@ import androidx.activity.viewModels
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.core.app.NotificationManagerCompat
 import com.androidrecorder.capture.ui.AppNavigation
 import com.androidrecorder.capture.ui.AppTheme
 import com.androidrecorder.capture.ui.AutostartRequest
@@ -26,13 +21,13 @@ import com.androidrecorder.capture.ui.DiagnosticsActions
 import com.androidrecorder.capture.ui.DiagnosticsScreen
 import com.androidrecorder.capture.ui.DiagnosticsViewModel
 import com.androidrecorder.capture.ui.NoticeToasts
-import com.androidrecorder.capture.ui.PermissionState
 import com.androidrecorder.capture.ui.RecorderActions
 import com.androidrecorder.capture.ui.RecorderScreen
 import com.androidrecorder.capture.ui.RecorderViewModel
 import com.androidrecorder.capture.ui.RecordingsActions
 import com.androidrecorder.capture.ui.RecordingsScreen
 import com.androidrecorder.capture.ui.RecordingsViewModel
+import com.androidrecorder.capture.ui.TakeNameDialog
 import com.androidrecorder.capture.storage.RecordingSession
 
 class MainActivity : ComponentActivity() {
@@ -44,20 +39,15 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             recordings.onTrashResult(result.resultCode == RESULT_OK)
         }
-    private var recordAudioBlocked = false
-
-    private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            // Denied without a rationale right after asking means "don't ask again": the dialog will not show again.
-            recordAudioBlocked = !isGranted(Manifest.permission.RECORD_AUDIO) &&
-                !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
-            refreshPermissions()
-        }
+    private val permissions = RecordPermissionRequester(this) { state ->
+        viewModel.setPermissions(state)
+        recorder.setPermissions(state)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val actions = DiagnosticsActions(
-            onGrantPermissions = ::onGrantPermissions,
+            onGrantPermissions = permissions::grant,
             onSelectDevice = viewModel::selectDevice,
             onSelectRate = viewModel::selectRate,
             onSelectSource = viewModel::selectSource,
@@ -65,7 +55,7 @@ class MainActivity : ComponentActivity() {
             onStop = viewModel::stop,
         )
         val recorderActions = RecorderActions(
-            onGrantPermissions = ::onGrantPermissions,
+            onGrantPermissions = permissions::grant,
             onRecord = recorder::record,
             onStop = recorder::stop,
             onClearClip = recorder::clearClip,
@@ -81,6 +71,11 @@ class MainActivity : ComponentActivity() {
             onRename = recordings::rename,
             onShare = ::share,
             onTrash = ::trash,
+            onToggleSelect = recordings::toggleSelection,
+            onSelectAll = recordings::selectAll,
+            onClearSelection = recordings::clearSelection,
+            onTrashSelected = ::trashSelected,
+            onRetryList = { recordings.reload() },
         )
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
@@ -88,12 +83,12 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     NoticeToasts(recorder.notices)
                     NoticeToasts(recordings.notices)
+                    val pendingName by recorder.pendingName.collectAsState()
                     AppNavigation(
                         recorder = { modifier ->
                             val state by recorder.uiState.collectAsState()
                             val meters by recorder.meters.collectAsState()
-                            val pendingName by recorder.pendingName.collectAsState()
-                            RecorderScreen(state, meters, pendingName, recorderActions, modifier)
+                            RecorderScreen(state, meters, recorderActions, modifier)
                         },
                         recordings = { modifier ->
                             val state by recordings.uiState.collectAsState()
@@ -104,13 +99,14 @@ class MainActivity : ComponentActivity() {
                             DiagnosticsScreen(state, actions, modifier)
                         },
                     )
+                    TakeNameDialog(pendingName, recorderActions)
                 }
             }
         }
-        refreshPermissions()
+        permissions.refresh()
         // On recreation the launch intent is the same one: do not prompt or autostart a second time.
         if (savedInstanceState == null) {
-            if (!isGranted(Manifest.permission.RECORD_AUDIO)) requestPermissions()
+            if (!permissions.hasRecordAudio()) permissions.request()
             handleAutostart(intent)
         }
     }
@@ -133,7 +129,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        refreshPermissions()
+        permissions.refresh()
     }
 
     private fun handleAutostart(intent: Intent) {
@@ -178,40 +174,12 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, session.title))
     }
 
-    private fun trash(session: RecordingSession) {
-        val request = recordings.trashRequest(session) ?: return
+    private fun trash(session: RecordingSession) = launchTrash(recordings.trashRequest(session))
+
+    private fun trashSelected() = launchTrash(recordings.trashSelectedRequest())
+
+    private fun launchTrash(request: PendingIntent?) {
+        request ?: return
         trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
     }
-
-    private fun onGrantPermissions() {
-        if (recordAudioBlocked) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-        } else {
-            requestPermissions()
-        }
-    }
-
-    private fun requestPermissions() {
-        val permissions = buildList {
-            add(Manifest.permission.RECORD_AUDIO)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        permissionLauncher.launch(permissions.toTypedArray())
-    }
-
-    private fun refreshPermissions() {
-        val recordAudio = isGranted(Manifest.permission.RECORD_AUDIO)
-        if (recordAudio) recordAudioBlocked = false
-        val state = PermissionState(
-            recordAudio = recordAudio,
-            // Covers both the runtime permission (API 33+) and notifications switched off in settings.
-            notifications = NotificationManagerCompat.from(this).areNotificationsEnabled(),
-            recordAudioBlocked = recordAudioBlocked,
-        )
-        viewModel.setPermissions(state)
-        recorder.setPermissions(state)
-    }
-
-    private fun isGranted(permission: String): Boolean =
-        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 }

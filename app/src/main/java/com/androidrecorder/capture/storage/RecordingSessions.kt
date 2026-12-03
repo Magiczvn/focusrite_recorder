@@ -28,6 +28,20 @@ data class RecordingName(val session: String, val part: Int?, val track: String?
             val (session, part, track) = match.destructured
             return RecordingName(session, part.toIntOrNull(), track.lowercase().ifEmpty { null })
         }
+
+        /**
+         * Why [title] (already sanitised) cannot name a take, or null. A take's files must parse back to
+         * [title], so a name that itself ends like a part or track suffix would split or merge takes.
+         */
+        fun titleProblem(title: String): String? {
+            if (title.isEmpty()) return "Enter a name."
+            if (title.startsWith('.')) return "A name cannot start with a dot."
+            val back = parse("$title.wav")
+            if (back.session != title || back.part != null || back.track != null) {
+                return "A name cannot end in -mic, -inst or -part with a number."
+            }
+            return null
+        }
     }
 }
 

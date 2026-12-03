@@ -57,6 +57,17 @@ internal class WavTrack(
         dataBytes += count
     }
 
+    /** Takes back the last [write] of [sourceBytes], so every file of a session ends on the same block. */
+    fun undoWrite(sourceBytes: Int) {
+        dataBytes -= bytesFor(sourceBytes)
+        dropUndeclared()
+    }
+
+    /** Cuts bytes past the declared data (a block that failed half way). Best effort: the header is what readers trust. */
+    fun dropUndeclared() {
+        runCatching { output.channel.truncate(WavHeader.BYTES + dataBytes) }
+    }
+
     fun writeHeader() {
         val header = WavHeader.build(dataBytes, sampleRate, channels, format)
         var position = 0L

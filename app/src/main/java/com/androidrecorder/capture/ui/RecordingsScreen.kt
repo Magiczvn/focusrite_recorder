@@ -1,39 +1,25 @@
 package com.androidrecorder.capture.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
 
 class RecordingsActions(
     val onTogglePlay: (RecordingFile) -> Unit,
@@ -42,139 +28,78 @@ class RecordingsActions(
     val onRename: (RecordingSession, String) -> Unit,
     val onShare: (RecordingSession) -> Unit,
     val onTrash: (RecordingSession) -> Unit,
+    val onToggleSelect: (RecordingSession) -> Unit,
+    val onSelectAll: () -> Unit,
+    val onClearSelection: () -> Unit,
+    val onTrashSelected: () -> Unit,
+    val onRetryList: () -> Unit,
 )
 
 @Composable
 fun RecordingsScreen(state: RecordingsUiState, actions: RecordingsActions, modifier: Modifier = Modifier) {
-    var renaming by remember { mutableStateOf<RecordingSession?>(null) }
-    LazyColumn(
-        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
-                Text("Library", style = MaterialTheme.typography.headlineSmall)
-                if (state.sessions.isNotEmpty()) {
-                    Text(
-                        "${state.sessions.size} ${if (state.sessions.size == 1) "recording" else "recordings"}  ·  ${formatSize(state.sessions.sumOf { it.sizeBytes })}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+    // The title, not the session: it survives rotation, and a take that left the list closes the dialog.
+    var renamingTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = state.selecting, onBack = actions.onClearSelection)
+    Column(modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+        // Outside the list so it stays visible however far the list is scrolled.
+        if (state.selecting) SelectionBar(state, actions)
+        SessionList(state, actions, onRename = { renamingTitle = it.title })
+    }
+    val renaming = renamingTitle?.let { title -> state.sessions.find { it.title == title } }
+    if (renaming != null && !state.selecting) {
+        NameDialog(
+            title = "Rename recording",
+            current = renaming.title,
+            confirmLabel = "Rename",
+            dismissLabel = "Cancel",
+            requireChange = true,
+            onDismiss = { renamingTitle = null },
+        ) { title ->
+            renamingTitle = null
+            actions.onRename(renaming, title)
         }
+    }
+}
+
+@Composable
+private fun SessionList(state: RecordingsUiState, actions: RecordingsActions, onRename: (RecordingSession) -> Unit) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!state.selecting) item { LibraryHeader(state) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle("Play through")
                 PlaybackOutputSelector(state.playbackOutput, actions.onSelectPlaybackOutput)
             }
         }
-        if (!state.loading && state.sessions.isEmpty()) {
-            item { Text("No recordings yet. Takes you record appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        when {
+            state.listFailed -> item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Could not list recordings.", color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = actions.onRetryList) { Text("Try again") }
+                }
+            }
+            !state.loading && state.sessions.isEmpty() -> item {
+                Text("No recordings yet. Takes you record appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         items(state.sessions, key = { it.title }) { session ->
-            SessionCard(session, state, actions, onRename = { renaming = session })
+            RecordingCard(
+                session = session,
+                playback = state.playbackFor(session),
+                selecting = state.selecting,
+                picked = session.title in state.selected,
+                recording = state.isBeingRecorded(session),
+                actions = actions,
+                onRename = { onRename(session) },
+            )
         }
         item {
             Text(
-                "Deleted recordings go to the system trash for 30 days.",
+                "Long-press a recording to select several. Deleted recordings go to the system trash for 30 days.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(vertical = 16.dp),
             )
         }
     }
-    renaming?.let { session ->
-        NameDialog(
-            title = "Rename recording",
-            current = session.title,
-            confirmLabel = "Rename",
-            dismissLabel = "Cancel",
-            requireChange = true,
-            onDismiss = { renaming = null },
-        ) { title ->
-            renaming = null
-            actions.onRename(session, title)
-        }
-    }
-}
-
-@Composable
-private fun SessionCard(session: RecordingSession, state: RecordingsUiState, actions: RecordingsActions, onRename: () -> Unit) {
-    val recording = state.isBeingRecorded(session)
-    val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.dateAddedSec * 1000))
-    Panel {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(session.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                listOfNotNull(formatElapsed(session.durationMs), formatSize(session.sizeBytes), session.formatLabel).joinToString("  ·  "),
-                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        session.tracks.forEach { (track, parts) ->
-            parts.forEach { file -> FileRow(file, track, parts.size > 1, state.playback, enabled = !recording, actions) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            when {
-                recording -> RecordingLamp(recording = true, ready = false)
-                session.isIncomplete -> Text(
-                    "Incomplete header · still plays",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            ActionIcon(AppIcons.Edit, "Rename", enabled = !recording, onClick = onRename)
-            ActionIcon(AppIcons.Share, "Share", enabled = !recording) { actions.onShare(session) }
-            ActionIcon(AppIcons.Delete, "Delete", enabled = !recording, tint = MaterialTheme.colorScheme.error) { actions.onTrash(session) }
-        }
-    }
-}
-
-@Composable
-private fun ActionIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = label, tint = if (enabled) tint else MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-@Composable
-private fun FileRow(file: RecordingFile, track: String?, numbered: Boolean, playback: PlaybackState, enabled: Boolean, actions: RecordingsActions) {
-    val loaded = playback.fileId == file.id
-    val playing = loaded && playback.playing
-    val label = listOfNotNull(TRACK_LABELS[track], file.name.part?.takeIf { numbered }?.let { "Part $it" }).joinToString("  ·  ")
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalIconButton(onClick = { actions.onTogglePlay(file) }, enabled = enabled, modifier = Modifier.size(40.dp)) {
-                Icon(if (playing) AppIcons.Pause else AppIcons.Play, contentDescription = "${if (playing) "Pause" else "Play"} $label")
-            }
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                if (loaded && playback.durationMs > 0) "${formatElapsed(playback.positionMs)} / ${formatElapsed(playback.durationMs)}" else formatElapsed(file.info?.durationMs ?: 0),
-                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
-                color = if (loaded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (loaded && playback.durationMs > 0) {
-            Slider(
-                value = playback.positionMs.toFloat(),
-                onValueChange = { actions.onSeek(it.toLong()) },
-                valueRange = 0f..playback.durationMs.toFloat(),
-                colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-private val TRACK_LABELS = mapOf(null to "Stereo", "mic" to "Mic", "inst" to "Inst")
-
-internal fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> String.format(Locale.US, "%.2f GB", bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> String.format(Locale.US, "%.1f MB", bytes / (1L shl 20).toDouble())
-    else -> String.format(Locale.US, "%d KB", bytes / 1024)
 }

@@ -7,9 +7,16 @@ import java.nio.ByteBuffer
  * Continues a capture in new files. [partFrames] null rotates only when a file would pass the WAV
  * size limit; otherwise a new part starts once the current one holds about [partFrames] frames
  * (rounded up to the block boundary). [openPart] creates the outputs of part 2, 3, ...; it runs on
- * the writer thread, so its I/O never touches the capture thread.
+ * the writer thread, so its I/O never touches the capture thread. [onPartReady] follows once the
+ * part is the one being written; [discardPart] follows instead when the switch failed, so the
+ * opened files can be deleted.
  */
-class Rotation(val partFrames: Long?, val openPart: (part: Int) -> List<WavOutput>) {
+class Rotation(
+    val partFrames: Long?,
+    val onPartReady: (part: Int) -> Unit = {},
+    val discardPart: (part: Int) -> Unit = {},
+    val openPart: (part: Int) -> List<WavOutput>,
+) {
     init {
         require(partFrames == null || partFrames > 0) { "partFrames must be positive, was $partFrames" }
     }
@@ -47,7 +54,16 @@ internal class WavParts(
         if (shouldRotate(bytes)) rotate()
         // After a rotation this only fails for a block larger than an empty file can hold.
         tracks.forEach { it.checkRoom(bytes) }
-        tracks.forEach { track -> onTrack(track) { write(block) } }
+        tracks.forEachIndexed { index, track ->
+            try {
+                onTrack(track) { write(block) }
+            } catch (e: IOException) {
+                // All files of a writer hold the same frames, also after a failure.
+                track.dropUndeclared()
+                for (done in 0 until index) tracks[done].undoWrite(bytes)
+                throw e
+            }
+        }
         partInputBytes += bytes
     }
 
@@ -74,22 +90,35 @@ internal class WavParts(
         return tracks.any { !it.hasRoom(bytes) }
     }
 
-    /** Opens the next part before finalising this one, so a failed open leaves this part intact for [finish]. */
+    /**
+     * Opens the next part and writes its headers before finalising this one, so a failed open leaves
+     * this part intact for [finish]. A part that never became current is closed and discarded.
+     */
     private fun rotate() {
+        val rotation = checkNotNull(rotation)
         val nextPart = part + 1
         val next = try {
-            tracksFor(checkNotNull(rotation).openPart(nextPart))
+            tracksFor(rotation.openPart(nextPart)).also { opened ->
+                try {
+                    opened.forEach { track -> onTrack(track) { writeHeader() } }
+                } catch (e: Exception) {
+                    opened.forEach { it.close() }
+                    throw e
+                }
+            }
         } catch (e: Exception) {
+            rotation.discardPart(nextPart)
             throw IOException("could not open part $nextPart: ${e.message ?: e.javaClass.simpleName}", e)
         }
         finish()?.let { failure ->
             next.forEach { it.close() }
+            rotation.discardPart(nextPart)
             throw failure
         }
         tracks = next
         part = nextPart
         partInputBytes = 0
-        writeHeaders()
+        rotation.onPartReady(nextPart)
     }
 
     private fun tracksFor(outputs: List<WavOutput>): List<WavTrack> {

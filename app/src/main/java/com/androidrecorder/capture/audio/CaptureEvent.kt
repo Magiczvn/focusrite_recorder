@@ -41,6 +41,12 @@ sealed interface CaptureEvent {
         val framesWritten: Long,
     ) : CaptureEvent
 
+    /**
+     * The platform started or stopped silencing this client (a call, or another app with priority took
+     * the input). While silenced, reads still succeed and deliver zeros. [framesWritten] dates the change.
+     */
+    data class Silenced(val silenced: Boolean, val framesWritten: Long) : CaptureEvent
+
     data object DeviceLost : CaptureEvent
 
     data class ReadError(val code: Int) : CaptureEvent

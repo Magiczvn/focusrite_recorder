@@ -40,7 +40,7 @@ fun LevelMeterBar(label: String, meter: ChannelMeter, onClearClip: () -> Unit, m
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClearClip)
+            .clickable(onClickLabel = "Reset clip lamp", onClick = onClearClip)
             .semantics { contentDescription = "$label level ${formatDb(meter.holdDb)}, ${hint.text}" },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

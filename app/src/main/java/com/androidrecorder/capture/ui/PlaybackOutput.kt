@@ -14,6 +14,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -77,7 +78,7 @@ private fun OutputButtons(selected: PlaybackOutput, onSelect: (PlaybackOutput) -
                 shape = SegmentedButtonDefaults.itemShape(i, PlaybackOutput.entries.size),
                 colors = studioSegmentColors(),
                 icon = {},
-                label = { Text(output.label, maxLines = 1) },
+                label = { Text(output.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }

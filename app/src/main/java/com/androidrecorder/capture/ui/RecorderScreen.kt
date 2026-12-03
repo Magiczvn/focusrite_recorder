@@ -42,7 +42,7 @@ class RecorderActions(
 private val CHANNEL_LABELS = listOf("Input 1 · Inst", "Input 2 · Mic")
 
 @Composable
-fun RecorderScreen(state: RecorderUiState, meters: MeterState, pendingName: String?, actions: RecorderActions, modifier: Modifier = Modifier) {
+fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: RecorderActions, modifier: Modifier = Modifier) {
     val stopping = state.status.isActive && !state.isRecording
     Column(
         modifier = modifier
@@ -56,7 +56,7 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, pendingName: Stri
         PermissionSection(state.permissions, actions.onGrantPermissions)
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(formatElapsed(state.elapsedMs), style = MaterialTheme.typography.displayLarge)
-            Text(FORMAT_LINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatLine(state), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Panel {
             meters.channels.forEachIndexed { i, meter ->
@@ -80,17 +80,21 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, pendingName: Stri
         state.messages.forEach { Banner(it.text, it.isError) }
         SettingsPanel(state, actions)
     }
-    pendingName?.let { name ->
-        NameDialog(
-            title = "Name this recording",
-            current = name,
-            confirmLabel = "Save",
-            dismissLabel = "Keep",
-            requireChange = false,
-            onDismiss = actions.onKeepTakeName,
-            onConfirm = actions.onNameTake,
-        )
-    }
+}
+
+/** Shown above every tab: a take stopped from the Record tab is named even if the user moved on. */
+@Composable
+fun TakeNameDialog(pendingName: String?, actions: RecorderActions) {
+    pendingName ?: return
+    NameDialog(
+        title = "Name this recording",
+        current = pendingName,
+        confirmLabel = "Save",
+        dismissLabel = "Keep",
+        requireChange = false,
+        onDismiss = actions.onKeepTakeName,
+        onConfirm = actions.onNameTake,
+    )
 }
 
 @Composable
@@ -129,7 +133,7 @@ private fun SettingsPanel(state: RecorderUiState, actions: RecorderActions) {
                     enabled = state.canChangeSettings,
                     colors = studioSegmentColors(),
                     icon = {},
-                    label = { Text(label, maxLines = 1) },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
@@ -145,7 +149,7 @@ private fun SettingsPanel(state: RecorderUiState, actions: RecorderActions) {
                     enabled = state.canChangeSettings,
                     colors = studioSegmentColors(),
                     icon = {},
-                    label = { Text(minutes?.let(::formatPartLength) ?: "Off", maxLines = 1) },
+                    label = { Text(minutes?.let(::formatPartLength) ?: "Off", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
@@ -160,7 +164,11 @@ private fun Caption(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private const val FORMAT_LINE = "48 kHz  ·  16-bit WAV  ·  Unprocessed"
+/** The source the platform accepted for this take; before a take, the one that will be requested. */
+private fun formatLine(state: RecorderUiState): String {
+    val source = state.status.started?.sourceUsed?.let(::sourceLabel) ?: "Unprocessed (requested)"
+    return "48 kHz  ·  16-bit WAV  ·  $source"
+}
 
 private val OUTPUT_CHOICES = listOf(OutputMode.STEREO to "Stereo", OutputMode.SPLIT to "Inst + Mic", OutputMode.BOTH to "Both")
 
