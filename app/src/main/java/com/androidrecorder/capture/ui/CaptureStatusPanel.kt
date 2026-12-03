@@ -2,6 +2,7 @@ package com.androidrecorder.capture.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +81,15 @@ fun CaptureStatusPanel(state: DiagnosticsUiState) {
 
 @Composable
 internal fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium)
+    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A rounded, raised group of related controls. */
+@Composable
+internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
 }
 
 @Composable
@@ -92,13 +101,13 @@ private fun Field(label: String, value: String) {
 internal fun Banner(text: String, isError: Boolean, action: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        color = if (isError) colors.errorContainer else colors.secondaryContainer,
-        contentColor = if (isError) colors.onErrorContainer else colors.onSecondaryContainer,
+        color = if (isError) colors.errorContainer else colors.surfaceContainerHigh,
+        contentColor = if (isError) colors.onErrorContainer else colors.onSurface,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
             action?.invoke()
         }
     }

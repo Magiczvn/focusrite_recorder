@@ -2,6 +2,8 @@ package com.androidrecorder.capture.ui
 
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -12,8 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 
-enum class AppScreen(val label: String) { RECORDER("Recorder"), RECORDINGS("Recordings"), DIAGNOSTICS("Diagnostics") }
+enum class AppScreen(val label: String, val icon: ImageVector) {
+    RECORDER("Record", AppIcons.Mic),
+    RECORDINGS("Library", AppIcons.Library),
+    DIAGNOSTICS("Diagnostics", AppIcons.Tune),
+}
 
 /** Bottom navigation between the screens; each screen is passed in with its own state. */
 @Composable
@@ -25,12 +32,12 @@ fun AppNavigation(
     var current by rememberSaveable { mutableStateOf(AppScreen.RECORDER) }
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 AppScreen.entries.forEach { screen ->
                     NavigationBarItem(
                         selected = current == screen,
                         onClick = { current = screen },
-                        icon = {},
+                        icon = { Icon(screen.icon, contentDescription = null) },
                         label = { Text(screen.label) },
                     )
                 }

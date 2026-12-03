@@ -41,10 +41,10 @@ fun DiagnosticsScreen(state: DiagnosticsUiState, actions: DiagnosticsActions, mo
             .fillMaxSize()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("USB Capture Harness", style = MaterialTheme.typography.headlineSmall)
+        Text("Diagnostics", style = MaterialTheme.typography.headlineSmall)
         state.autostartNote?.let { Banner(it, isError = it.startsWith("Autostart rejected")) }
         PermissionSection(state.permissions, actions.onGrantPermissions)
         DeviceSection(state, actions.onSelectDevice)

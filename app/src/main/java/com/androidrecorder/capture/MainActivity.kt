@@ -9,16 +9,18 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.app.NotificationManagerCompat
 import com.androidrecorder.capture.ui.AppNavigation
+import com.androidrecorder.capture.ui.AppTheme
 import com.androidrecorder.capture.ui.AutostartRequest
 import com.androidrecorder.capture.ui.DiagnosticsActions
 import com.androidrecorder.capture.ui.DiagnosticsScreen
@@ -77,8 +79,9 @@ class MainActivity : ComponentActivity() {
             onTrash = ::trash,
             onDismissMessage = recordings::dismissMessage,
         )
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
-            MaterialTheme {
+            AppTheme {
                 Surface {
                     AppNavigation(
                         recorder = { modifier ->

@@ -3,14 +3,18 @@ package com.androidrecorder.capture.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -24,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
@@ -45,18 +51,38 @@ class RecordingsActions(
 fun RecordingsScreen(state: RecordingsUiState, actions: RecordingsActions, modifier: Modifier = Modifier) {
     var renaming by remember { mutableStateOf<RecordingSession?>(null) }
     LazyColumn(
-        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Text("Recordings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp)) }
+        item {
+            Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
+                Text("Library", style = MaterialTheme.typography.headlineSmall)
+                if (state.sessions.isNotEmpty()) {
+                    Text(
+                        "${state.sessions.size} ${if (state.sessions.size == 1) "recording" else "recordings"}  ·  ${formatSize(state.sessions.sumOf { it.sizeBytes })}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         state.message?.let { message ->
             item { Banner(message.text, message.isError) { TextButton(onClick = actions.onDismissMessage) { Text("OK") } } }
         }
-        if (!state.loading && state.sessions.isEmpty()) item { Text("No recordings yet.") }
+        if (!state.loading && state.sessions.isEmpty()) {
+            item { Text("No recordings yet. Takes you record appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         items(state.sessions, key = { it.title }) { session ->
             SessionCard(session, state, actions, onRename = { renaming = session })
         }
-        item { Text("Deleted recordings go to the system trash for 30 days.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp)) }
+        item {
+            Text(
+                "Deleted recordings go to the system trash for 30 days.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        }
     }
     renaming?.let { session ->
         RenameDialog(session.title, onDismiss = { renaming = null }) { title ->
@@ -69,47 +95,72 @@ fun RecordingsScreen(state: RecordingsUiState, actions: RecordingsActions, modif
 @Composable
 private fun SessionCard(session: RecordingSession, state: RecordingsUiState, actions: RecordingsActions, onRename: () -> Unit) {
     val recording = state.isBeingRecorded(session)
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(session.title, style = MaterialTheme.typography.titleMedium)
-            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.dateAddedSec * 1000))
+    val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.dateAddedSec * 1000))
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(session.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                listOfNotNull(date, formatElapsed(session.durationMs), formatSize(session.sizeBytes), session.formatLabel).joinToString("  ·  "),
-                style = MaterialTheme.typography.bodySmall,
+                listOfNotNull(formatElapsed(session.durationMs), formatSize(session.sizeBytes), session.formatLabel).joinToString("  ·  "),
+                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            when {
-                recording -> Text("Recording…", color = MaterialTheme.colorScheme.primary)
-                session.isIncomplete -> Text("Incomplete: the header does not match the data (the app may have been stopped). It still plays.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            session.tracks.forEach { (track, parts) ->
-                parts.forEach { file -> FileRow(file, track, parts.size > 1, state.playback, enabled = !recording, actions) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onRename, enabled = !recording) { Text("Rename") }
-                TextButton(onClick = { actions.onShare(session) }, enabled = !recording) { Text("Share") }
-                TextButton(onClick = { actions.onTrash(session) }, enabled = !recording) { Text("Delete") }
-            }
         }
+        session.tracks.forEach { (track, parts) ->
+            parts.forEach { file -> FileRow(file, track, parts.size > 1, state.playback, enabled = !recording, actions) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when {
+                recording -> RecordingLamp(recording = true, ready = false)
+                session.isIncomplete -> Text(
+                    "Incomplete header · still plays",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            ActionIcon(AppIcons.Edit, "Rename", enabled = !recording, onClick = onRename)
+            ActionIcon(AppIcons.Share, "Share", enabled = !recording) { actions.onShare(session) }
+            ActionIcon(AppIcons.Delete, "Delete", enabled = !recording, tint = MaterialTheme.colorScheme.error) { actions.onTrash(session) }
+        }
+    }
+}
+
+@Composable
+private fun ActionIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = label, tint = if (enabled) tint else MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
 private fun FileRow(file: RecordingFile, track: String?, numbered: Boolean, playback: PlaybackState, enabled: Boolean, actions: RecordingsActions) {
     val loaded = playback.fileId == file.id
-    val label = listOfNotNull(TRACK_LABELS[track], file.name.part?.takeIf { numbered }?.let { "part $it" }).joinToString(", ")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { actions.onTogglePlay(file) }, enabled = enabled) { Text(if (loaded && playback.playing) "Pause" else "Play") }
-        Text(label, modifier = Modifier.weight(1f))
-        Text(formatElapsed(file.info?.durationMs ?: 0), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-    }
-    if (loaded && playback.durationMs > 0) {
-        Slider(
-            value = playback.positionMs.toFloat(),
-            onValueChange = { actions.onSeek(it.toLong()) },
-            valueRange = 0f..playback.durationMs.toFloat(),
-            colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant),
-        )
-        Text("${formatElapsed(playback.positionMs)} / ${formatElapsed(playback.durationMs)}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+    val playing = loaded && playback.playing
+    val label = listOfNotNull(TRACK_LABELS[track], file.name.part?.takeIf { numbered }?.let { "Part $it" }).joinToString("  ·  ")
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalIconButton(onClick = { actions.onTogglePlay(file) }, enabled = enabled, modifier = Modifier.size(40.dp)) {
+                Icon(if (playing) AppIcons.Pause else AppIcons.Play, contentDescription = "${if (playing) "Pause" else "Play"} $label")
+            }
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                if (loaded && playback.durationMs > 0) "${formatElapsed(playback.positionMs)} / ${formatElapsed(playback.durationMs)}" else formatElapsed(file.info?.durationMs ?: 0),
+                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+                color = if (loaded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (loaded && playback.durationMs > 0) {
+            Slider(
+                value = playback.positionMs.toFloat(),
+                onValueChange = { actions.onSeek(it.toLong()) },
+                valueRange = 0f..playback.durationMs.toFloat(),
+                colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
