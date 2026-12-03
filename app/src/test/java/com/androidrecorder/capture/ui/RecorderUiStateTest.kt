@@ -41,11 +41,11 @@ class RecorderUiStateTest {
     }
 
     @Test
-    fun aCleanStopReportsTheSavedFiles() {
+    fun aCleanStopLeavesNoBannerBecauseAToastReportsIt() {
         val status = CaptureStatus(phase = CapturePhase.FINISHED, filePaths = listOf("a-mic.wav", "a-inst.wav"), stopped = stoppedOk)
-        val message = ready.copy(status = status).messages.single()
-        assertEquals("Saved 2 files in Recordings/UsbCapture.", message.text)
-        assertFalse(message.isError)
+        val state = ready.copy(status = status)
+        assertTrue(state.isCleanFinish)
+        assertTrue(state.messages.isEmpty())
     }
 
     @Test

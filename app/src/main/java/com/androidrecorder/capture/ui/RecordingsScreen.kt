@@ -11,16 +11,13 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,10 +38,10 @@ import java.util.Locale
 class RecordingsActions(
     val onTogglePlay: (RecordingFile) -> Unit,
     val onSeek: (Long) -> Unit,
+    val onSelectPlaybackOutput: (PlaybackOutput) -> Unit,
     val onRename: (RecordingSession, String) -> Unit,
     val onShare: (RecordingSession) -> Unit,
     val onTrash: (RecordingSession) -> Unit,
-    val onDismissMessage: () -> Unit,
 )
 
 @Composable
@@ -66,8 +63,11 @@ fun RecordingsScreen(state: RecordingsUiState, actions: RecordingsActions, modif
                 }
             }
         }
-        state.message?.let { message ->
-            item { Banner(message.text, message.isError) { TextButton(onClick = actions.onDismissMessage) { Text("OK") } } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Play through")
+                PlaybackOutputSelector(state.playbackOutput, actions.onSelectPlaybackOutput)
+            }
         }
         if (!state.loading && state.sessions.isEmpty()) {
             item { Text("No recordings yet. Takes you record appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -85,7 +85,14 @@ fun RecordingsScreen(state: RecordingsUiState, actions: RecordingsActions, modif
         }
     }
     renaming?.let { session ->
-        RenameDialog(session.title, onDismiss = { renaming = null }) { title ->
+        NameDialog(
+            title = "Rename recording",
+            current = session.title,
+            confirmLabel = "Rename",
+            dismissLabel = "Cancel",
+            requireChange = true,
+            onDismiss = { renaming = null },
+        ) { title ->
             renaming = null
             actions.onRename(session, title)
         }
@@ -162,18 +169,6 @@ private fun FileRow(file: RecordingFile, track: String?, numbered: Boolean, play
             )
         }
     }
-}
-
-@Composable
-private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename recording") },
-        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text("Name") }) },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank() && text != current) { Text("Rename") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 private val TRACK_LABELS = mapOf(null to "Stereo", "mic" to "Mic", "inst" to "Inst")

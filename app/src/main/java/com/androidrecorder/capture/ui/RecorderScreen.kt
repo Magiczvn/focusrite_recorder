@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.androidrecorder.capture.audio.OutputMode
@@ -36,12 +35,14 @@ class RecorderActions(
     val onClearClip: (Int) -> Unit,
     val onSelectOutput: (OutputMode) -> Unit,
     val onSelectPartMinutes: (Int?) -> Unit,
+    val onNameTake: (String) -> Unit,
+    val onKeepTakeName: () -> Unit,
 )
 
-private val CHANNEL_LABELS = listOf("Input 1 · Mic", "Input 2 · Inst")
+private val CHANNEL_LABELS = listOf("Input 1 · Inst", "Input 2 · Mic")
 
 @Composable
-fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: RecorderActions, modifier: Modifier = Modifier) {
+fun RecorderScreen(state: RecorderUiState, meters: MeterState, pendingName: String?, actions: RecorderActions, modifier: Modifier = Modifier) {
     val stopping = state.status.isActive && !state.isRecording
     Column(
         modifier = modifier
@@ -79,6 +80,17 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: Recorder
         state.messages.forEach { Banner(it.text, it.isError) }
         SettingsPanel(state, actions)
     }
+    pendingName?.let { name ->
+        NameDialog(
+            title = "Name this recording",
+            current = name,
+            confirmLabel = "Save",
+            dismissLabel = "Keep",
+            requireChange = false,
+            onDismiss = actions.onKeepTakeName,
+            onConfirm = actions.onNameTake,
+        )
+    }
 }
 
 @Composable
@@ -115,7 +127,7 @@ private fun SettingsPanel(state: RecorderUiState, actions: RecorderActions) {
                     onClick = { actions.onSelectOutput(mode) },
                     shape = SegmentedButtonDefaults.itemShape(i, OUTPUT_CHOICES.size),
                     enabled = state.canChangeSettings,
-                    colors = segmentColors(),
+                    colors = studioSegmentColors(),
                     icon = {},
                     label = { Text(label, maxLines = 1) },
                 )
@@ -131,7 +143,7 @@ private fun SettingsPanel(state: RecorderUiState, actions: RecorderActions) {
                     onClick = { actions.onSelectPartMinutes(minutes) },
                     shape = SegmentedButtonDefaults.itemShape(i, parts.size),
                     enabled = state.canChangeSettings,
-                    colors = segmentColors(),
+                    colors = studioSegmentColors(),
                     icon = {},
                     label = { Text(minutes?.let(::formatPartLength) ?: "Off", maxLines = 1) },
                 )
@@ -139,19 +151,6 @@ private fun SettingsPanel(state: RecorderUiState, actions: RecorderActions) {
         }
         Caption(state.settings.partMinutes?.let { "A new set of files starts every $it minutes." } ?: "One set of files per take.")
     }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun segmentColors() = MaterialTheme.colorScheme.let {
-    SegmentedButtonDefaults.colors(
-        activeContainerColor = it.primaryContainer,
-        activeContentColor = it.onPrimaryContainer,
-        inactiveContainerColor = Color.Transparent,
-        inactiveContentColor = it.onSurfaceVariant,
-        activeBorderColor = it.outline,
-        inactiveBorderColor = it.outline,
-    )
 }
 
 private fun formatPartLength(minutes: Int): String = if (minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
@@ -163,7 +162,7 @@ private fun Caption(text: String) {
 
 private const val FORMAT_LINE = "48 kHz  ·  16-bit WAV  ·  Unprocessed"
 
-private val OUTPUT_CHOICES = listOf(OutputMode.STEREO to "Stereo", OutputMode.SPLIT to "Mic + Inst", OutputMode.BOTH to "Both")
+private val OUTPUT_CHOICES = listOf(OutputMode.STEREO to "Stereo", OutputMode.SPLIT to "Inst + Mic", OutputMode.BOTH to "Both")
 
 private val OUTPUT_DETAILS = mapOf(
     OutputMode.STEREO to "One stereo WAV: input 1 left, input 2 right.",

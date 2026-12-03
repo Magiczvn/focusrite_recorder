@@ -4,7 +4,7 @@ import com.androidrecorder.capture.audio.WavInfo
 
 /**
  * One file in Recordings/UsbCapture; [id] is its MediaStore id. [info] is null when the header could not be read.
- * [track] is null for the stereo file and "mic" or "inst" for split files.
+ * [track] is null for the stereo file and "inst" or "mic" for split files.
  */
 data class RecordingFile(
     val id: Long,
@@ -36,7 +36,7 @@ data class RecordingSession(val title: String, val files: List<RecordingFile>) {
     val dateAddedSec: Long get() = files.maxOf { it.dateAddedSec }
     val sizeBytes: Long get() = files.sumOf { it.sizeBytes }
 
-    /** Tracks in display order (stereo, mic, inst), each with its parts in order. */
+    /** Tracks in display order (stereo, inst, mic), each with its parts in order. */
     val tracks: Map<String?, List<RecordingFile>>
         get() = files.groupBy { it.name.track }
             .toSortedMap(compareBy { TRACK_ORDER.indexOf(it) })
@@ -54,7 +54,7 @@ data class RecordingSession(val title: String, val files: List<RecordingFile>) {
         }
 
     companion object {
-        private val TRACK_ORDER = listOf(null, "mic", "inst")
+        private val TRACK_ORDER = listOf(null, "inst", "mic")
 
         /** Groups files by session name, newest session first. */
         fun group(files: List<RecordingFile>): List<RecordingSession> =

@@ -25,17 +25,18 @@ data class OutputFile(val suffix: String?, val sourceChannel: Int?)
 
 /**
  * Which files a capture writes. The capture itself is always stereo; SPLIT writes each Scarlett
- * input as its own mono file (ch1 "mic", ch2 "inst"), BOTH adds those to the stereo file.
+ * input as its own mono file, BOTH adds those to the stereo file. On the Scarlett Solo 4th Gen
+ * USB channel 1 is Input 1 (instrument/line jack) and channel 2 is Input 2 (XLR mic).
  */
 enum class OutputMode(val files: List<OutputFile>) {
     STEREO(listOf(STEREO_FILE)),
-    SPLIT(listOf(MIC_FILE, INST_FILE)),
-    BOTH(listOf(STEREO_FILE, MIC_FILE, INST_FILE)),
+    SPLIT(listOf(INST_FILE, MIC_FILE)),
+    BOTH(listOf(STEREO_FILE, INST_FILE, MIC_FILE)),
 }
 
 private val STEREO_FILE = OutputFile(suffix = null, sourceChannel = null)
-private val MIC_FILE = OutputFile(suffix = "mic", sourceChannel = 0)
-private val INST_FILE = OutputFile(suffix = "inst", sourceChannel = 1)
+private val INST_FILE = OutputFile(suffix = "inst", sourceChannel = 0)
+private val MIC_FILE = OutputFile(suffix = "mic", sourceChannel = 1)
 
 /**
  * What the tester asks for. The harness always captures [CHANNEL_COUNT] channels: asking the

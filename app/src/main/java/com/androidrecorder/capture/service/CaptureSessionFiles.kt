@@ -23,7 +23,7 @@ internal fun RecordingStore.openSession(
 ): CaptureSessionFiles {
     val files = config.output.files
     val suffixes = files.map { it.suffix }
-    val session = RecordingStore.sessionName(config.sampleRate, now)
+    val session = RecordingStore.sessionName(now)
     fun outputs(created: List<RecordingTarget>) =
         created.zip(files) { target, file -> WavOutput(target.channel, target.relativePath, file.sourceChannel) }
 

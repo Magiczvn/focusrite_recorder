@@ -25,6 +25,7 @@ import com.androidrecorder.capture.ui.AutostartRequest
 import com.androidrecorder.capture.ui.DiagnosticsActions
 import com.androidrecorder.capture.ui.DiagnosticsScreen
 import com.androidrecorder.capture.ui.DiagnosticsViewModel
+import com.androidrecorder.capture.ui.NoticeToasts
 import com.androidrecorder.capture.ui.PermissionState
 import com.androidrecorder.capture.ui.RecorderActions
 import com.androidrecorder.capture.ui.RecorderScreen
@@ -70,24 +71,29 @@ class MainActivity : ComponentActivity() {
             onClearClip = recorder::clearClip,
             onSelectOutput = recorder::selectOutput,
             onSelectPartMinutes = recorder::selectPartMinutes,
+            onNameTake = recorder::nameTake,
+            onKeepTakeName = recorder::keepTakeName,
         )
         val recordingsActions = RecordingsActions(
             onTogglePlay = recordings::togglePlay,
             onSeek = recordings::seekTo,
+            onSelectPlaybackOutput = recordings::selectPlaybackOutput,
             onRename = recordings::rename,
             onShare = ::share,
             onTrash = ::trash,
-            onDismissMessage = recordings::dismissMessage,
         )
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             AppTheme {
                 Surface {
+                    NoticeToasts(recorder.notices)
+                    NoticeToasts(recordings.notices)
                     AppNavigation(
                         recorder = { modifier ->
                             val state by recorder.uiState.collectAsState()
                             val meters by recorder.meters.collectAsState()
-                            RecorderScreen(state, meters, recorderActions, modifier)
+                            val pendingName by recorder.pendingName.collectAsState()
+                            RecorderScreen(state, meters, pendingName, recorderActions, modifier)
                         },
                         recordings = { modifier ->
                             val state by recordings.uiState.collectAsState()

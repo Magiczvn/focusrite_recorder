@@ -9,6 +9,7 @@ import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingRepository
 import com.androidrecorder.capture.storage.RecordingSession
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -16,6 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,7 +30,7 @@ data class RecordingsUiState(
     /** Paths (relative to shared storage) of the capture in progress; those files are still growing. */
     val recordingPaths: Set<String> = emptySet(),
     val playback: PlaybackState = PlaybackState(),
-    val message: RecorderMessage? = null,
+    val playbackOutput: PlaybackOutput = PlaybackOutput.SPEAKER,
 ) {
     fun isBeingRecorded(session: RecordingSession): Boolean =
         session.files.any { file -> recordingPaths.any { it.endsWith("/" + file.displayName) } }
@@ -37,17 +41,19 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
     private val repository = RecordingRepository(application.contentResolver)
     private val playback = PlaybackController(application, viewModelScope)
     private val sessions = MutableStateFlow<List<RecordingSession>?>(null)
-    private val message = MutableStateFlow<RecorderMessage?>(null)
+    private val playbackOutput = MutableStateFlow(PlaybackOutput.load(application).also { playback.output = it })
     private var reloadJob: Job? = null
     private val watch = repository.observe { reload(RELOAD_DEBOUNCE_MS) }
 
-    val uiState: StateFlow<RecordingsUiState> = combine(sessions, CaptureState.status, playback.state, message) { list, status, play, note ->
+    val notices = Notices()
+
+    val uiState: StateFlow<RecordingsUiState> = combine(sessions, CaptureState.status, playback.state, playbackOutput) { list, status, play, output ->
         RecordingsUiState(
             sessions = list.orEmpty(),
             loading = list == null,
             recordingPaths = if (status.isActive) status.filePaths.toSet() else emptySet(),
             playback = play,
-            message = note ?: play.error?.let { RecorderMessage(it, isError = true) },
+            playbackOutput = output,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RecordingsUiState())
 
@@ -62,6 +68,9 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
                 wasActive = status.isActive
             }
         }
+        viewModelScope.launch {
+            playback.state.map { it.error }.distinctUntilChanged().filterNotNull().collect { show(it, isError = true) }
+        }
     }
 
     override fun onCleared() {
@@ -74,8 +83,14 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
         reloadJob?.cancel()
         reloadJob = viewModelScope.launch {
             delay(delayMs)
-            val loaded = runCatching { withContext(Dispatchers.IO) { repository.load() } }
-            loaded.onSuccess { sessions.value = it }.onFailure { show("Could not list recordings: ${it.message}", isError = true) }
+            // A newer reload cancels this one; that cancellation is not a listing failure.
+            try {
+                sessions.value = withContext(Dispatchers.IO) { repository.load() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                show("Could not list recordings: ${e.message}", isError = true)
+            }
         }
     }
 
@@ -86,13 +101,24 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
 
     fun seekTo(positionMs: Long) = playback.seekTo(positionMs)
 
+    fun selectPlaybackOutput(output: PlaybackOutput) {
+        playbackOutput.value = output
+        playback.output = output
+        PlaybackOutput.save(getApplication(), output)
+    }
+
     fun rename(session: RecordingSession, newTitle: String) {
         if (uiState.value.isBeingRecorded(session)) return show("Stop the recording before renaming it.")
         playback.stop()
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { repository.rename(session, newTitle) } }
-                .onSuccess { show("Renamed $it ${if (it == 1) "file" else "files"}.") }
-                .onFailure { show("Rename failed: ${it.message}", isError = true) }
+            try {
+                val renamed = withContext(Dispatchers.IO) { repository.rename(session, newTitle) }
+                show("Renamed $renamed ${if (renamed == 1) "file" else "files"}.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                show("Rename failed: ${e.message}", isError = true)
+            }
             reload()
         }
     }
@@ -114,13 +140,7 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
 
     fun shareUris(session: RecordingSession): List<Uri> = session.files.map(repository::uriOf)
 
-    fun dismissMessage() {
-        message.value = null
-    }
-
-    private fun show(text: String, isError: Boolean = false) {
-        message.value = RecorderMessage(text, isError)
-    }
+    private fun show(text: String, isError: Boolean = false) = notices.show(text, isError)
 
     private companion object {
         const val RELOAD_DEBOUNCE_MS = 500L

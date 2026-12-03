@@ -8,7 +8,13 @@ import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.audio.OutputMode
 import com.androidrecorder.capture.service.CapturePhase
 import com.androidrecorder.capture.service.CaptureState
+import com.androidrecorder.capture.service.CaptureStatus
 import com.androidrecorder.capture.service.StopCause
+import com.androidrecorder.capture.storage.RecordingName
+import com.androidrecorder.capture.storage.RecordingRepository
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One-tap recording with the saved [RecorderSettings] from the first attached USB input. Main thread only. */
 class RecorderViewModel(application: Application) : AndroidViewModel(application) {
@@ -26,8 +33,16 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private val settings = MutableStateFlow(settingsStore.load())
     private val permissions = MutableStateFlow(PermissionState())
     private val meterState = MutableStateFlow(MeterState())
+    private val repository = RecordingRepository(application.contentResolver)
+    private val naming = MutableStateFlow<String?>(null)
+    /** Set when the user taps Stop here, so only takes stopped from this screen ask for a name. */
+    private var nameOnFinish = false
 
     val meters: StateFlow<MeterState> = meterState.asStateFlow()
+    val notices = Notices()
+
+    /** The take waiting for a name after Stop, or null when no name dialog is open. */
+    val pendingName: StateFlow<String?> = naming.asStateFlow()
 
     val uiState: StateFlow<RecorderUiState> = combine(
         combine(permissions, settings, ::Pair),
@@ -56,7 +71,12 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             }
         }
         viewModelScope.launch {
-            CaptureState.status.collect { status -> if (!status.isActive) meterState.update { it.idle() } }
+            var wasActive = CaptureState.status.value.isActive
+            CaptureState.status.collect { status ->
+                if (!status.isActive) meterState.update { it.idle() }
+                if (wasActive && !status.isActive) onTakeEnded(status)
+                wasActive = status.isActive
+            }
         }
     }
 
@@ -79,7 +99,47 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stop() {
+        nameOnFinish = true
         connection.service.value?.stopCapture(StopCause.USER)
+    }
+
+    /** Renames the take that just stopped; a blank or unchanged name keeps the default. */
+    fun nameTake(newName: String) {
+        val current = naming.value ?: return
+        naming.value = null
+        val title = RecordingRepository.sanitizeTitle(newName)
+        if (title.isEmpty() || title == current) return notices.show("Saved as $current.")
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val session = repository.load().firstOrNull { it.title == current } ?: throw IOException("the recording was not found")
+                    repository.rename(session, title)
+                }
+                notices.show("Saved as $title.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notices.show("Could not rename (${e.message}). Saved as $current.", isError = true)
+            }
+        }
+    }
+
+    fun keepTakeName() {
+        val current = naming.value ?: return
+        naming.value = null
+        notices.show("Saved as $current.")
+    }
+
+    /** Only a complete take is offered for naming; problems stay on screen as banners (see [RecorderUiState.messages]). */
+    private fun onTakeEnded(status: CaptureStatus) {
+        val askName = nameOnFinish
+        nameOnFinish = false
+        if (!status.fileIsFinal || !RecorderUiState(status = status).isCleanFinish) return
+        val title = status.filePaths.firstOrNull()?.substringAfterLast('/')?.let { RecordingName.parse(it).session }
+        when {
+            askName && title != null -> naming.value = title
+            else -> notices.show("Saved ${status.filePaths.size} ${if (status.filePaths.size == 1) "file" else "files"} in Recordings/UsbCapture.")
+        }
     }
 
     fun clearClip(channel: Int) = meterState.update { it.clearClip(channel) }

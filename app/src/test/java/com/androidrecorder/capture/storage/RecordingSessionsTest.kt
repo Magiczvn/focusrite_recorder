@@ -21,6 +21,8 @@ class RecordingSessionsTest {
     fun namesSplitIntoSessionPartAndTrack() {
         assertEquals(RecordingName("usbcapture-20261203-122223-48000hz", 2, "mic"), RecordingName.parse("usbcapture-20261203-122223-48000hz-part02-mic.wav"))
         assertEquals(RecordingName("usbcapture-20261203-122223-48000hz", null, "inst"), RecordingName.parse("usbcapture-20261203-122223-48000hz-inst.wav"))
+        assertEquals(RecordingName("261203-122223", 3, null), RecordingName.parse("261203-122223-part03.wav"))
+        assertEquals(RecordingName("261203-122223", null, "mic"), RecordingName.parse("261203-122223-mic.wav"))
         assertEquals(RecordingName("Live at home", null, null), RecordingName.parse("Live at home.wav"))
         assertEquals(RecordingName("odd name", null, null), RecordingName.parse("odd name.mp3"))
     }
@@ -44,7 +46,7 @@ class RecordingSessionsTest {
         )
         assertEquals(listOf("b", "a"), sessions.map { it.title })
         val a = sessions[1]
-        assertEquals(listOf("mic", "inst"), a.tracks.keys.toList())
+        assertEquals(listOf("inst", "mic"), a.tracks.keys.toList())
         assertEquals(listOf("a-part01-mic.wav", "a-part02-mic.wav"), a.tracks["mic"]!!.map { it.displayName })
         assertEquals(120_000L, a.durationMs)
         assertEquals("48 kHz 16-bit PCM", a.formatLabel)

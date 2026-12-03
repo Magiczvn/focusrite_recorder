@@ -119,7 +119,7 @@ class WavWriterSplitTest {
         outputs[1].channel.close()
         writer.offer(ShortArray(8), 8)
         writer.close()
-        assertTrue(writer.failure!!.message!!.startsWith("inst.wav: "))
+        assertTrue(writer.failure!!.message!!.startsWith("mic.wav: "))
     }
 
     @Test
@@ -132,17 +132,19 @@ class WavWriterSplitTest {
 
     @Test
     fun sessionFilesShareTheSessionName() {
-        val session = RecordingStore.sessionName(48_000, LocalDateTime.of(2026, 12, 3, 12, 5, 9))
+        val session = RecordingStore.sessionName(LocalDateTime.of(2026, 12, 3, 12, 5, 9))
+        assertEquals("261203-120509", session)
         assertEquals(
             listOf(
-                "usbcapture-20261203-120509-48000hz.wav",
-                "usbcapture-20261203-120509-48000hz-mic.wav",
-                "usbcapture-20261203-120509-48000hz-inst.wav",
+                "261203-120509.wav",
+                "261203-120509-inst.wav",
+                "261203-120509-mic.wav",
             ),
             OutputMode.BOTH.files.map { RecordingStore.fileName(session, null, it.suffix) },
         )
         assertEquals("$session-part02-mic.wav", RecordingStore.fileName(session, 2, "mic"))
         assertEquals("$session-part01.wav", RecordingStore.fileName(session, 1, null))
-        assertEquals(listOf(0, 1), OutputMode.SPLIT.files.map { it.sourceChannel })
+        // Scarlett Solo 4th Gen: USB channel 1 is Input 1 (Inst), channel 2 is Input 2 (Mic).
+        assertEquals(listOf("inst" to 0, "mic" to 1), OutputMode.SPLIT.files.map { it.suffix to it.sourceChannel })
     }
 }

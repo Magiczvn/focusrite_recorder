@@ -2,6 +2,7 @@ package com.androidrecorder.capture.ui
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import com.androidrecorder.capture.audio.CaptureLog
@@ -28,8 +29,16 @@ class PlaybackController(private val context: Context, private val scope: Corout
     private val mutableState = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
 
+    private val audio = context.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
+
+    /** Applies to the next file and, immediately, to the one playing. */
+    var output: PlaybackOutput = PlaybackOutput.INTERFACE
+        set(value) {
+            field = value
+            player?.setPreferredDevice(value.resolve(audio))
+        }
 
     /** Plays [uri] from the start, or toggles pause if [fileId] is already loaded. */
     fun toggle(fileId: Long, uri: Uri) {
@@ -44,6 +53,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
         try {
             created.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             created.setDataSource(context, uri)
+            created.setPreferredDevice(output.resolve(audio))
             created.setOnCompletionListener { publish() }
             created.setOnErrorListener { _, what, extra ->
                 fail("playback error $what/$extra")

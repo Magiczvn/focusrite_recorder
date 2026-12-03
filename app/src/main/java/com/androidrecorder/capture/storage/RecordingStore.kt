@@ -75,7 +75,8 @@ class RecordingStore(private val resolver: ContentResolver) {
     }.getOrNull()
 
     companion object {
-        fun sessionName(sampleRate: Int, now: LocalDateTime): String = "usbcapture-${now.format(TIMESTAMP)}-${sampleRate}hz"
+        /** Default take name, `yyMMdd-HHmmss`; the user may rename it when the recording stops. */
+        fun sessionName(now: LocalDateTime): String = now.format(TIMESTAMP)
 
         /** `<session>[-partNN][-<suffix>].wav`; [part] null leaves the part number out. */
         fun fileName(session: String, part: Int?, suffix: String?): String = buildString {
@@ -87,6 +88,6 @@ class RecordingStore(private val resolver: ContentResolver) {
 
         private const val WAV_MIME = "audio/x-wav"
         internal val RELATIVE_DIR = "${Environment.DIRECTORY_RECORDINGS}/UsbCapture"
-        private val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+        private val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyMMdd-HHmmss")
     }
 }

@@ -40,16 +40,24 @@ data class RecorderUiState(
             }
         }
 
-    private fun stopMessage(): RecorderMessage? {
+    /** Finished, complete, and nothing went wrong: the outcome is reported by a toast, not a banner. */
+    val isCleanFinish: Boolean get() = status.phase == CapturePhase.FINISHED && status.fileIsFinal && stopReason() == null
+
+    private fun stopReason(): String? {
         val routedAway = status.routedToRequested == false && status.routedDevice != null
-        val reason = when {
+        return when {
             routedAway -> "the audio moved away from the USB interface (to ${status.routedDevice}); audio from that input was not recorded"
             status.stopCause == StopCause.DEVICE_DETACHED -> "the USB interface was disconnected"
             status.error != null -> status.error
             else -> null
         }
+    }
+
+    private fun stopMessage(): RecorderMessage? {
+        val reason = stopReason()
         return when {
             status.phase == CapturePhase.FAILED -> RecorderMessage("Could not record: ${status.error ?: "unknown error"}", isError = true)
+            isCleanFinish -> null
             status.phase == CapturePhase.FINISHED -> finishedMessage(reason)
             reason != null && status.isActive -> RecorderMessage("Stopping: $reason", isError = true)
             else -> null

@@ -1,7 +1,9 @@
 package com.androidrecorder.capture.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -81,4 +83,18 @@ private val AppShapes = Shapes(
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = Scheme, typography = AppTypography, shapes = AppShapes, content = content)
+}
+
+/** Segmented buttons on a [Panel]: ember fill for the choice, transparent otherwise. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun studioSegmentColors() = MaterialTheme.colorScheme.let {
+    SegmentedButtonDefaults.colors(
+        activeContainerColor = it.primaryContainer,
+        activeContentColor = it.onPrimaryContainer,
+        inactiveContainerColor = Color.Transparent,
+        inactiveContentColor = it.onSurfaceVariant,
+        activeBorderColor = it.outline,
+        inactiveBorderColor = it.outline,
+    )
 }
