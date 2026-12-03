@@ -7,6 +7,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.audio.CaptureLog
+import com.androidrecorder.capture.audio.OutputMode
 import com.androidrecorder.capture.service.CapturePhase
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.CaptureStatus
@@ -16,7 +17,11 @@ import com.androidrecorder.capture.storage.TakeName
 import com.androidrecorder.capture.storage.VideoStore
 import com.androidrecorder.capture.video.CameraController
 import com.androidrecorder.capture.video.CameraStatus
+import com.androidrecorder.capture.video.FINALIZE_KEEPS_FILE
 import com.androidrecorder.capture.video.Lens
+import com.androidrecorder.capture.video.TakeFinisher
+import com.androidrecorder.capture.video.describeFinalizeError
+import com.androidrecorder.capture.video.takeReport
 import com.androidrecorder.capture.video.VideoTake
 import com.androidrecorder.capture.video.VideoTake.Effect
 import com.androidrecorder.capture.video.VideoTake.Event
@@ -36,11 +41,16 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private val lensState = MutableStateFlow(Lens.BACK)
     private var takeName: TakeName? = null
     private var recording: Recording? = null
+    private val finisher = TakeFinisher(application)
+    private val adding = MutableStateFlow<Float?>(null)
 
     val camera = CameraController(application)
     val take: StateFlow<VideoTake> = takeState.asStateFlow()
     val lens: StateFlow<Lens> = lensState.asStateFlow()
     val notices = Notices()
+
+    /** Progress 0..1 while the sound is being added to the last take's MP4; null otherwise. */
+    val addingSound: StateFlow<Float?> = adding.asStateFlow()
 
     init {
         viewModelScope.launch { CaptureState.status.collect(::onAudioStatus) }
@@ -54,7 +64,7 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
 
     /** [recorder] is the Record tab's state: the same input, permissions and idle check apply. */
     fun canRecord(recorder: RecorderUiState): Boolean =
-        recorder.canRecord && camera.state.value is CameraStatus.Open && !takeState.value.isActive
+        recorder.canRecord && camera.state.value is CameraStatus.Open && !takeState.value.isActive && adding.value == null
 
     fun record(recorder: RecorderUiState) {
         if (!canRecord(recorder)) return
@@ -98,14 +108,16 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
         val service = connection.service.value
         val input = connection.devices.value.firstOrNull()
         if (service == null || input == null) return dispatch(Event.AudioEnded(saved = false, problem = "the audio service or USB input is not ready"))
-        service.startCapture(input.id, settingsStore.load().toCaptureConfig(), take = name)
+        // One stereo track, no timed parts: the MP4 gets that track; the Record tab's split settings do not apply.
+        val config = settingsStore.load().toCaptureConfig().copy(output = OutputMode.STEREO, partMinutes = null)
+        service.startCapture(input.id, config, take = name)
         // startCapture is synchronous up to the engine start: a status that is not this take's means it never began.
         val status = CaptureState.status.value
         if (status.take != name) dispatch(Event.AudioEnded(saved = false, problem = status.error ?: "another capture is running"))
     }
 
     private fun startVideo(name: TakeName) {
-        runCatching { camera.startRecording(name, ::onVideoEvent) }
+        runCatching { camera.startRecording(VideoStore.cameraFile(getApplication(), name), ::onVideoEvent) }
             .onSuccess { recording = it }
             .onFailure {
                 CaptureLog.line("video_start_failed", "cause" to it.javaClass.simpleName, "detail" to it.message)
@@ -131,24 +143,38 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
             }
             is VideoRecordEvent.Finalize -> {
                 recording = null
-                val saved = event.outputResults.outputUri != Uri.EMPTY && event.error in KEEPS_FILE
+                val saved = event.outputResults.outputUri != Uri.EMPTY && event.error in FINALIZE_KEEPS_FILE
                 CaptureLog.line("video_finalized", "take" to takeName?.session, "error" to event.error, "saved" to saved, "detail" to event.cause?.message)
-                dispatch(Event.VideoEnded(saved, problem = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) null else describe(event.error)))
+                dispatch(Event.VideoEnded(saved, problem = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) null else describeFinalizeError(event.error)))
             }
         }
     }
 
     private fun onTakeEnded(ended: VideoTake) {
         CaptureLog.line("video_take_ended", "take" to ended.name, "audioSaved" to ended.audioSaved, "videoSaved" to ended.videoSaved, "problem" to ended.problem)
-        val saved = buildList {
-            if (ended.videoSaved == true) add("video in ${VideoStore.RELATIVE_DIR}")
-            if (ended.audioSaved == true) add("sound in ${TakeFolder.VIDEO.relativeDir}")
-        }.joinToString(", ")
-        when {
-            ended.isClean -> notices.show("Saved ${ended.name}: $saved.")
-            saved.isEmpty() -> notices.show("Video take failed: ${ended.problem ?: "nothing was saved"}.", isError = true)
-            else -> notices.show("Video take stopped: ${ended.problem ?: "a file is incomplete"}. Saved $saved.", isError = true)
+        val name = takeName ?: return
+        if (ended.videoSaved != true) {
+            VideoStore.cameraFile(getApplication(), name).delete()
+            return showReport(ended, null)
         }
+        adding.value = 0f
+        viewModelScope.launch {
+            try {
+                val result = finisher.finish(name, withSound = ended.audioSaved == true, audioLeadUs = AUDIO_LEAD_US) { progress ->
+                    // Called per video frame, thousands of times a second: publish whole percents only.
+                    val percent = (progress * 100).toInt() / 100f
+                    if (percent != adding.value) adding.value = percent
+                }
+                showReport(ended, result)
+            } finally {
+                adding.value = null
+            }
+        }
+    }
+
+    private fun showReport(ended: VideoTake, result: TakeFinisher.Result?) {
+        val (text, isError) = takeReport(ended, result)
+        notices.show(text, isError)
     }
 
     /** Only the reason: the Record tab's sentences name the audio folder and would contradict the toast. */
@@ -159,23 +185,8 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
             ?: "Android silenced the input during the take".takeIf { status.silencedAtFrames != null }
     }
 
-    private fun describe(error: Int): String = when (error) {
-        VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> "the phone ran out of storage"
-        VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> "the camera closed"
-        VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> "the video reached its size limit"
-        VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED -> "the video encoder failed"
-        VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> "no video was recorded"
-        else -> "the camera recording failed (error $error)"
-    }
-
     private companion object {
-        /** Finalize errors after which the MP4 is still complete and playable. */
-        val KEEPS_FILE = setOf(
-            VideoRecordEvent.Finalize.ERROR_NONE,
-            VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,
-            VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,
-            VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED,
-            VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE,
-        )
+        /** How long the sound starts before the first video frame. Measured and set in phase 15. */
+        const val AUDIO_LEAD_US = 0L
     }
 }

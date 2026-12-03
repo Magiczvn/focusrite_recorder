@@ -9,6 +9,7 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
@@ -19,8 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import com.androidrecorder.capture.audio.CaptureLog
-import com.androidrecorder.capture.storage.TakeName
-import com.androidrecorder.capture.storage.VideoStore
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,13 +76,13 @@ class CameraController(private val context: Context) {
     }
 
     /**
-     * Starts a video-only recording of [take] into [VideoStore]. Audio is never enabled. [onEvent]
-     * runs on the main thread. Throws if the camera is not bound or the recorder refuses to start.
+     * Starts a video-only recording into [file]. Audio is never enabled. [onEvent] runs on the main
+     * thread. Throws if the camera is not bound or the recorder refuses to start.
      */
-    fun startRecording(take: TakeName, onEvent: (VideoRecordEvent) -> Unit): Recording {
+    fun startRecording(file: File, onEvent: (VideoRecordEvent) -> Unit): Recording {
         val capture = checkNotNull(video) { "the camera is not open" }
         return capture.output
-            .prepareRecording(context, VideoStore.outputOptions(context.contentResolver, take))
+            .prepareRecording(context, FileOutputOptions.Builder(file).build())
             .start(ContextCompat.getMainExecutor(context)) { onEvent(it) }
     }
 

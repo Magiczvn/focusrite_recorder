@@ -54,6 +54,7 @@ fun VideoScreen(
 ) {
     val take by video.take.collectAsState()
     val cameraStatus by video.camera.state.collectAsState()
+    val addingSound by video.addingSound.collectAsState()
     KeepOrientationWhile(take.isActive)
     Column(
         modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -74,7 +75,7 @@ fun VideoScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 Text(formatElapsed(if (take.isActive) recorder.elapsedMs else 0), style = MaterialTheme.typography.headlineMedium)
-                Text(takeLine(take), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(addingSound?.let { "Adding the sound… ${(it * 100).toInt()}%" } ?: takeLine(take), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             RecordButton(
                 recording = take.phase == VideoTake.Phase.RECORDING || take.phase == VideoTake.Phase.STARTING,
@@ -91,7 +92,7 @@ private fun takeLine(take: VideoTake): String = when (take.phase) {
     VideoTake.Phase.STARTING -> "Starting the USB audio, then the camera…"
     VideoTake.Phase.RECORDING -> "Recording ${take.name}"
     VideoTake.Phase.STOPPING -> "Saving…"
-    VideoTake.Phase.ENDED -> if (take.isClean) "Saved ${take.name}" else "Stopped: ${take.problem ?: "a file is incomplete"}"
+    VideoTake.Phase.ENDED -> if (take.problem == null) "Last take: ${take.name}" else "Stopped: ${take.problem}"
 }
 
 @Composable
