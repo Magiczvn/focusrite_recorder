@@ -101,6 +101,8 @@ class RecordingsViewModel(application: Application, private val saved: SavedStat
 
     fun seekTo(positionMs: Long) = playback.seekTo(positionMs)
 
+    fun stopPlayback() = playback.stop()
+
     fun selectPlaybackOutput(output: PlaybackOutput) {
         playbackOutput.value = output
         playback.output = output

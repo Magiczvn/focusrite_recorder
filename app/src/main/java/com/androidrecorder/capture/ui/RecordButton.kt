@@ -65,7 +65,7 @@ fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClic
 }
 
 /** Gold to lava, the same fill as the launcher icon's microphone. */
-private val MoltenBrush = Brush.verticalGradient(listOf(StudioColors.Gold, StudioColors.Ember, StudioColors.Record))
+internal val MoltenBrush = Brush.verticalGradient(listOf(StudioColors.Gold, StudioColors.Ember, StudioColors.Record))
 
 /** "● REC" with a slow blink while recording, "READY"/"OFFLINE" otherwise. */
 @Composable

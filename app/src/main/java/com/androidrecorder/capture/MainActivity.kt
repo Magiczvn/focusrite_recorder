@@ -1,7 +1,6 @@
 package com.androidrecorder.capture
 
 import android.app.PendingIntent
-import android.content.ClipData
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -30,6 +29,9 @@ import com.androidrecorder.capture.ui.RecordingsActions
 import com.androidrecorder.capture.ui.RecordingsScreen
 import com.androidrecorder.capture.ui.RecordingsViewModel
 import com.androidrecorder.capture.ui.TakeNameDialog
+import com.androidrecorder.capture.ui.VideoLibraryActions
+import com.androidrecorder.capture.ui.VideoLibraryState
+import com.androidrecorder.capture.ui.VideoLibraryViewModel
 import com.androidrecorder.capture.ui.VideoScreen
 import com.androidrecorder.capture.ui.VideoViewModel
 import com.androidrecorder.capture.storage.RecordingSession
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private val recorder: RecorderViewModel by viewModels()
     private val recordings: RecordingsViewModel by viewModels()
     private val video: VideoViewModel by viewModels()
+    private val videoLibrary: VideoLibraryViewModel by viewModels()
 
     private val trashLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -85,6 +88,12 @@ class MainActivity : ComponentActivity() {
             onTrashSelected = ::trashSelected,
             onRetryList = { recordings.reload() },
         )
+        val videoLibraryActions = VideoLibraryActions(
+            videoUri = videoLibrary::videoUri,
+            onOpenVideo = { openVideo(videoLibrary.uriToOpen(it)) },
+            onTogglePlay = videoLibrary::togglePlay,
+            onSeek = videoLibrary::seekTo,
+        )
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             AppTheme {
@@ -92,6 +101,7 @@ class MainActivity : ComponentActivity() {
                     NoticeToasts(recorder.notices)
                     NoticeToasts(recordings.notices)
                     NoticeToasts(video.notices)
+                    NoticeToasts(videoLibrary.notices)
                     val pendingName by recorder.pendingName.collectAsState()
                     AppNavigation(
                         recorder = { modifier ->
@@ -101,12 +111,14 @@ class MainActivity : ComponentActivity() {
                         },
                         video = { modifier ->
                             val state by recorder.uiState.collectAsState()
-                            val meters by recorder.meters.collectAsState()
-                            VideoScreen(video, state, meters, cameraPermission.value, camera::grant, recorder::clearClip, modifier)
+                            VideoScreen(video, state, cameraPermission.value, camera::grant, modifier)
                         },
                         recordings = { modifier ->
                             val state by recordings.uiState.collectAsState()
-                            RecordingsScreen(state, recordingsActions, modifier)
+                            val videoTakes by videoLibrary.items.collectAsState()
+                            val videoPlayback by videoLibrary.playbackState.collectAsState()
+                            val videoState = VideoLibraryState(videoTakes, videoPlayback, videoLibraryActions)
+                            RecordingsScreen(state, recordingsActions, videoState, onSectionChanged = ::stopLibraryPlayback, modifier = modifier)
                         },
                         diagnostics = { modifier ->
                             val state by viewModel.uiState.collectAsState()
@@ -149,45 +161,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleAutostart(intent: Intent) {
-        // Release builds never read the extras: the activity is exported and they come from any app.
-        if (!BuildConfig.DEBUG) return
-        // Reopening from Recents replays the original launch intent.
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val request = runCatching { intent.toAutostartRequest() }
-            .getOrElse { AutostartRequest.Rejected("unreadable extras: ${it.javaClass.simpleName}") }
-        when (request) {
-            AutostartRequest.None -> Unit
+        when (val request = intent.debugAutostartRequest()) {
+            null, AutostartRequest.None -> Unit
             is AutostartRequest.Rejected -> viewModel.reportAutostartRejected(request.reason)
             is AutostartRequest.Valid -> viewModel.autostart(request)
         }
     }
 
-    private fun Intent.toAutostartRequest(): AutostartRequest = AutostartRequest.parse(
-        isDebugBuild = BuildConfig.DEBUG,
-        autostart = getBooleanExtra(AutostartRequest.EXTRA_AUTOSTART, false),
-        rate = intExtraOrNull(AutostartRequest.EXTRA_RATE),
-        source = getStringExtra(AutostartRequest.EXTRA_SOURCE),
-        seconds = intExtraOrNull(AutostartRequest.EXTRA_SECONDS),
-        deviceId = intExtraOrNull(AutostartRequest.EXTRA_DEVICE_ID),
-        encoding = getStringExtra(AutostartRequest.EXTRA_ENCODING),
-        layout = getStringExtra(AutostartRequest.EXTRA_LAYOUT),
-        output = getStringExtra(AutostartRequest.EXTRA_OUTPUT),
-        partMinutes = intExtraOrNull(AutostartRequest.EXTRA_PART_MINUTES),
-    )
+    private fun share(session: RecordingSession) = shareFiles(session.title, recordings.shareUris(session), "audio/x-wav")
 
-    private fun Intent.intExtraOrNull(name: String): Int? = if (hasExtra(name)) getIntExtra(name, 0) else null
-
-    /** Read access to these files only, for the app the user picks in the system sheet. */
-    private fun share(session: RecordingSession) {
-        val uris = recordings.shareUris(session)
-        if (uris.isEmpty()) return
-        val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
-            type = "audio/x-wav"
-            if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0]) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-            clipData = ClipData.newRawUri(session.title, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(send, session.title))
+    private fun stopLibraryPlayback() {
+        recordings.stopPlayback()
+        videoLibrary.stopPlayback()
     }
 
     private fun trash(session: RecordingSession) = launchTrash(recordings.trashRequest(session))

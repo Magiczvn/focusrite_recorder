@@ -14,11 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
-/** "Library" title with the number of recordings and their total size. */
+/** The number of recordings and their total size, under the title bar. */
 @Composable
 internal fun LibraryHeader(state: RecordingsUiState) {
-    Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
-        Text("Library", style = MaterialTheme.typography.headlineSmall)
+    Column {
         if (state.sessions.isNotEmpty()) {
             Text(
                 "${plural(state.sessions.size, "recording")}  ·  ${formatSize(state.sessions.sumOf { it.sizeBytes })}",

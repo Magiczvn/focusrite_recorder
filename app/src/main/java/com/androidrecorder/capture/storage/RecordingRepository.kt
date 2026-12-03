@@ -27,7 +27,8 @@ class RecordingRepository(private val resolver: ContentResolver) {
 
     fun uriOf(file: RecordingFile): Uri = ContentUris.withAppendedId(collection, file.id)
 
-    fun load(): List<RecordingSession> {
+    /** The takes in [folder]: the Audio library by default, a video take's WAVs with [TakeFolder.VIDEO]. */
+    fun load(folder: TakeFolder = TakeFolder.AUDIO): List<RecordingSession> {
         val columns = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.DISPLAY_NAME,
@@ -35,7 +36,7 @@ class RecordingRepository(private val resolver: ContentResolver) {
             MediaStore.Audio.Media.DATE_ADDED,
         )
         val files = ArrayList<RecordingFile>()
-        resolver.query(collection, columns, "${MediaStore.Audio.Media.RELATIVE_PATH} = ?", arrayOf(RecordingStore.RELATIVE_DIR + "/"), null)
+        resolver.query(collection, columns, "${MediaStore.Audio.Media.RELATIVE_PATH} = ?", arrayOf(folder.relativeDir + "/"), null)
             ?.use { cursor ->
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(0)

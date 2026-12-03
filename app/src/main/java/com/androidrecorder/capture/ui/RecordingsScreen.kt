@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
+import com.androidrecorder.capture.storage.VideoTakeItem
 
 class RecordingsActions(
     val onTogglePlay: (RecordingFile) -> Unit,
@@ -35,15 +36,36 @@ class RecordingsActions(
     val onRetryList: () -> Unit,
 )
 
+/** Video takes for the Library's Video section, drawn by [VideoTakeList]. */
+class VideoLibraryState(val items: List<VideoTakeItem>?, val playback: PlaybackState, val actions: VideoLibraryActions)
+
+/** [onSectionChanged] runs when the user switches between Audio and Video, so nothing keeps playing out of sight. */
 @Composable
-fun RecordingsScreen(state: RecordingsUiState, actions: RecordingsActions, modifier: Modifier = Modifier) {
+fun RecordingsScreen(
+    state: RecordingsUiState,
+    actions: RecordingsActions,
+    video: VideoLibraryState,
+    onSectionChanged: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var section by rememberSaveable { mutableStateOf(LibrarySection.AUDIO) }
     // The title, not the session: it survives rotation, and a take that left the list closes the dialog.
     var renamingTitle by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = state.selecting, onBack = actions.onClearSelection)
     Column(modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
         // Outside the list so it stays visible however far the list is scrolled.
-        if (state.selecting) SelectionBar(state, actions)
-        SessionList(state, actions, onRename = { renamingTitle = it.title })
+        if (state.selecting) {
+            SelectionBar(state, actions)
+        } else {
+            LibraryTitleBar(section) {
+                if (it != section) onSectionChanged()
+                section = it
+            }
+        }
+        when (section) {
+            LibrarySection.AUDIO -> SessionList(state, actions, onRename = { renamingTitle = it.title })
+            LibrarySection.VIDEO -> VideoTakeList(video.items, video.playback, recording = state.recordingPaths.isNotEmpty(), video.actions)
+        }
     }
     val renaming = renamingTitle?.let { title -> state.sessions.find { it.title == title } }
     if (renaming != null && !state.selecting) {

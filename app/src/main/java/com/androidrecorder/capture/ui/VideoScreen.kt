@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -39,75 +37,87 @@ import com.androidrecorder.capture.video.VideoTake
 data class CameraPermission(val granted: Boolean = false, val blocked: Boolean = false)
 
 /**
- * The Video tab, kept apart from the Record tab. The camera is open only while this tab is shown, the
- * camera permission is granted and the activity is started; closing the tab or leaving the app ends a take.
+ * The Video tab, kept apart from the Record tab: a full-screen preview with camera-app controls on
+ * top of it. The camera is open only while this tab is shown, the camera permission is granted and the
+ * activity is started; closing the tab or leaving the app ends a take.
  */
 @Composable
 fun VideoScreen(
     video: VideoViewModel,
     recorder: RecorderUiState,
-    meters: MeterState,
     camera: CameraPermission,
     onGrantCamera: () -> Unit,
-    onClearClip: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val take by video.take.collectAsState()
     val cameraStatus by video.camera.state.collectAsState()
     val addingSound by video.addingSound.collectAsState()
+    val lens by video.lens.collectAsState()
     KeepOrientationWhile(take.isActive)
-    Column(
-        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        InputHeader(recorder)
-        Box(
-            Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.medium).background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (camera.granted) CameraPreview(video, take, cameraStatus) else CameraPermissionPrompt(camera, onGrantCamera)
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        if (!camera.granted) {
+            CameraPermissionPrompt(camera, onGrantCamera, Modifier.align(Alignment.Center))
+            return@Box
         }
-        Panel {
-            meters.channels.forEachIndexed { i, meter ->
-                LevelMeterBar(CHANNEL_LABELS.getOrElse(i) { "Input ${i + 1}" }, meter, onClearClip = { onClearClip(i) })
+        CameraPreview(video, lens)
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+            Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), horizontalArrangement = Arrangement.SpaceBetween) {
+                UsbPill(recorder.input?.name)
+                TimerPill(if (take.isActive) recorder.elapsedMs else 0, recording = take.phase == VideoTake.Phase.RECORDING)
             }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text(formatElapsed(if (take.isActive) recorder.elapsedMs else 0), style = MaterialTheme.typography.headlineMedium)
-                Text(addingSound?.let { "Adding the sound… ${(it * 100).toInt()}%" } ?: takeLine(take), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                statusLine(take, cameraStatus, addingSound, recorder)?.let { (text, isError) -> StatusPill(text, isError) }
+                Box(Modifier.fillMaxWidth()) {
+                    ShutterButton(
+                        recording = take.isActive,
+                        enabled = if (take.isActive) take.phase != VideoTake.Phase.STOPPING else video.canRecord(recorder),
+                        onClick = if (take.isActive) video::stop else ({ video.record(recorder) }),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    val other = if (lens == Lens.BACK) Lens.FRONT else Lens.BACK
+                    if (!take.isActive && video.camera.hasLens(other)) {
+                        RoundIconButton(
+                            AppIcons.FlipCamera,
+                            label = "Use ${other.label} camera",
+                            enabled = cameraStatus !is CameraStatus.Opening,
+                            onClick = { video.selectLens(other) },
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
+                    }
+                }
             }
-            RecordButton(
-                recording = take.phase == VideoTake.Phase.RECORDING || take.phase == VideoTake.Phase.STARTING,
-                stopping = take.phase == VideoTake.Phase.STOPPING,
-                enabled = take.isActive || video.canRecord(recorder),
-                onClick = if (take.isActive) video::stop else ({ video.record(recorder) }),
-            )
         }
     }
 }
 
-private fun takeLine(take: VideoTake): String = when (take.phase) {
-    VideoTake.Phase.IDLE -> "Video with the USB inputs as sound. Leaving this tab stops a take."
-    VideoTake.Phase.STARTING -> "Starting the USB audio, then the camera…"
-    VideoTake.Phase.RECORDING -> "Recording ${take.name}"
-    VideoTake.Phase.STOPPING -> "Saving…"
-    VideoTake.Phase.ENDED -> if (take.problem == null) "Last take: ${take.name}" else "Stopped: ${take.problem}"
+/** One line over the picture, most important first; null when there is nothing to say. */
+private fun statusLine(take: VideoTake, camera: CameraStatus, addingSound: Float?, recorder: RecorderUiState): Pair<String, Boolean>? = when {
+    camera is CameraStatus.Failed -> "Camera: ${camera.message}." to true
+    addingSound != null -> "Adding the sound… ${(addingSound * 100).toInt()}%" to false
+    take.phase == VideoTake.Phase.STARTING -> "Starting…" to false
+    take.phase == VideoTake.Phase.STOPPING -> "Saving…" to false
+    take.isActive -> null
+    recorder.input == null -> "Connect the USB interface to film with its sound." to true
+    !recorder.permissions.recordAudio -> "Microphone permission is needed: grant it on the Record tab." to true
+    take.phase == VideoTake.Phase.ENDED && take.problem != null -> "Last take stopped: ${take.problem}" to true
+    else -> null
 }
 
 @Composable
-private fun CameraPreview(video: VideoViewModel, take: VideoTake, status: CameraStatus) {
+private fun CameraPreview(video: VideoViewModel, lens: Lens) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val lens by video.lens.collectAsState()
-    // COMPATIBLE = TextureView: a SurfaceView sits under the window, so the Box background and clip would hide it.
+    // COMPATIBLE = TextureView: a SurfaceView sits under the window, so the black background would hide it.
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FIT_CENTER
         }
     }
-
     DisposableEffect(owner, lens) {
         video.camera.bind(owner, previewView.surfaceProvider, lens)
         val observer = LifecycleEventObserver { _, event ->
@@ -120,23 +130,7 @@ private fun CameraPreview(video: VideoViewModel, take: VideoTake, status: Camera
             video.camera.unbind()
         }
     }
-
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            (status as? CameraStatus.Failed)?.let { Banner("Camera: ${it.message}.", isError = true) }
-            val other = if (lens == Lens.BACK) Lens.FRONT else Lens.BACK
-            if (!take.isActive && video.camera.hasLens(other)) {
-                OutlinedButton(onClick = { video.selectLens(other) }, enabled = status !is CameraStatus.Opening) {
-                    Text("Use ${other.label} camera")
-                }
-            }
-        }
-    }
+    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 }
 
 /** A rotation recreates the activity and would close the camera, so it is held while a take runs. */
@@ -149,9 +143,9 @@ private fun KeepOrientationWhile(active: Boolean) {
 }
 
 @Composable
-private fun CameraPermissionPrompt(camera: CameraPermission, onGrant: () -> Unit) {
+private fun CameraPermissionPrompt(camera: CameraPermission, onGrant: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        Modifier.padding(24.dp),
+        modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
