@@ -6,7 +6,7 @@ import com.androidrecorder.capture.audio.WavOutput
 import com.androidrecorder.capture.audio.WavWriter
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
-import java.time.LocalDateTime
+import com.androidrecorder.capture.storage.TakeName
 
 /** The first part's files and the writer that fills them and opens every later part. */
 internal class CaptureSessionFiles(val firstPart: List<RecordingTarget>, val writer: WavWriter)
@@ -19,16 +19,15 @@ internal class CaptureSessionFiles(val firstPart: List<RecordingTarget>, val wri
  */
 internal fun RecordingStore.openSession(
     config: CaptureConfig,
-    now: LocalDateTime,
+    take: TakeName,
     onPartOpened: (part: Int, targets: List<RecordingTarget>) -> Unit,
 ): CaptureSessionFiles {
     val files = config.output.files
     val suffixes = files.map { it.suffix }
-    val session = RecordingStore.sessionName(now)
     fun outputs(created: List<RecordingTarget>) =
         created.zip(files) { target, file -> WavOutput(target.channel, target.relativePath, file.sourceChannel) }
 
-    val first = createPart(session, if (config.partMinutes != null) 1 else null, suffixes)
+    val first = createPart(take, if (config.partMinutes != null) 1 else null, suffixes)
     // Writer thread only, like every Rotation callback.
     val pending = HashMap<Int, List<RecordingTarget>>()
     val rotation = Rotation(
@@ -37,7 +36,7 @@ internal fun RecordingStore.openSession(
         discardPart = { part -> pending.remove(part)?.let(::delete) },
     ) { part ->
         // Writer thread: the MediaStore I/O of a new part never blocks the capture thread.
-        val created = createPart(session, part, suffixes)
+        val created = createPart(take, part, suffixes)
         pending[part] = created
         outputs(created)
     }

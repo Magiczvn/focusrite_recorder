@@ -18,7 +18,7 @@ import java.time.format.DateTimeFormatter
 class RecordingTarget(val uri: Uri, val relativePath: String, val channel: FileChannel)
 
 /**
- * Creates recordings under Recordings/UsbCapture through MediaStore.
+ * Creates recordings under Recordings/UsbCapture (video takes: its Video subfolder) through MediaStore.
  * Entries are not marked IS_PENDING, so a file from a killed process stays visible and can be pulled.
  */
 class RecordingStore(private val resolver: ContentResolver) {
@@ -27,10 +27,10 @@ class RecordingStore(private val resolver: ContentResolver) {
      * Creates the files of one part of a capture session (see [fileName]).
      * Either every file is created or none is left behind.
      */
-    fun createPart(session: String, part: Int?, suffixes: List<String?>): List<RecordingTarget> {
+    fun createPart(take: TakeName, part: Int?, suffixes: List<String?>): List<RecordingTarget> {
         val created = ArrayList<RecordingTarget>(suffixes.size)
         try {
-            for (suffix in suffixes) created += create(fileName(session, part, suffix))
+            for (suffix in suffixes) created += create(fileName(take.session, part, suffix), take.folder.relativeDir)
             return created
         } catch (e: Exception) {
             delete(created)
@@ -44,11 +44,11 @@ class RecordingStore(private val resolver: ContentResolver) {
         runCatching { resolver.delete(it.uri, null, null) }
     }
 
-    private fun create(name: String): RecordingTarget {
+    private fun create(name: String, relativeDir: String): RecordingTarget {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, name)
             put(MediaStore.Audio.Media.MIME_TYPE, WAV_MIME)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, RELATIVE_DIR)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, relativeDir)
         }
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = resolver.insert(collection, values) ?: throw IOException("MediaStore refused to create $name")
@@ -56,7 +56,7 @@ class RecordingStore(private val resolver: ContentResolver) {
             val descriptor = resolver.openFileDescriptor(uri, "rw")
                 ?: throw IOException("could not open $name for writing")
             val channel = ParcelFileDescriptor.AutoCloseOutputStream(descriptor).channel
-            return RecordingTarget(uri, storedPath(uri) ?: "$RELATIVE_DIR/$name", channel)
+            return RecordingTarget(uri, storedPath(uri) ?: "$relativeDir/$name", channel)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e

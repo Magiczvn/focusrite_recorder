@@ -21,7 +21,7 @@ import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
-import java.time.LocalDateTime
+import com.androidrecorder.capture.storage.TakeName
 
 /**
  * Owns one capture at a time and keeps it alive with a microphone foreground service.
@@ -90,9 +90,10 @@ class CaptureService : Service() {
 
     /**
      * With [maxDurationMs] the service stops the capture itself, counted from the moment audio starts
-     * flowing ([CaptureEvent.Started]), so it ends even if no client is bound.
+     * flowing ([CaptureEvent.Started]), so it ends even if no client is bound. [take] names the files
+     * and picks their folder; [CaptureStatus.take] carries it so a caller can tell its own take.
      */
-    fun startCapture(deviceId: Int, config: CaptureConfig, maxDurationMs: Long? = null) {
+    fun startCapture(deviceId: Int, config: CaptureConfig, maxDurationMs: Long? = null, take: TakeName = TakeName.audio()) {
         require(maxDurationMs == null || maxDurationMs > 0) { "maxDurationMs must be positive, was $maxDurationMs" }
         val current = CaptureState.status.value
         if (current.isActive || engine.isRunning) {
@@ -104,14 +105,14 @@ class CaptureService : Service() {
         }
         val device = devices.find(deviceId) ?: return fail("the selected USB input is no longer attached")
 
-        CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING) }
+        CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING, take = take) }
         if (!enterForeground()) return
-        val targets = beginEngine(device, config) ?: return
+        val targets = beginEngine(device, config, take) ?: return
 
         // From here the engine owns the writer: failures must go through stopCapture, never close it.
         requestedDeviceId = deviceId
         this.maxDurationMs = maxDurationMs
-        CaptureLog.line("capture_session", "output" to config.output, "partMinutes" to config.partMinutes, "maxDurationMs" to maxDurationMs)
+        CaptureLog.line("capture_session", "take" to take.session, "folder" to take.folder, "output" to config.output, "partMinutes" to config.partMinutes, "maxDurationMs" to maxDurationMs)
         onPartOpened(1, targets)
         deviceWatch = runCatching { devices.observe(mainHandler, ::onDevicesChanged) }
             .onFailure { CaptureLog.line("device_watch_failed", "message" to it.message) }
@@ -139,10 +140,10 @@ class CaptureService : Service() {
 
     /** Creates the session's files and starts the engine. Returns null after cleaning up if anything failed. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig): List<RecordingTarget>? {
+    private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig, take: TakeName): List<RecordingTarget>? {
         var session: CaptureSessionFiles? = null
         try {
-            val opened = store.openSession(config, LocalDateTime.now()) { part, targets ->
+            val opened = store.openSession(config, take) { part, targets ->
                 mainHandler.post { onPartOpened(part, targets) }
             }
             session = opened

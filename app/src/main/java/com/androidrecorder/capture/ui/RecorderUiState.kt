@@ -57,7 +57,8 @@ data class RecorderUiState(
     val isCleanFinish: Boolean
         get() = status.phase == CapturePhase.FINISHED && status.fileIsFinal && stopReason() == null && status.silencedAtFrames == null
 
-    private fun stopReason(): String? {
+    /** Why the capture stopped other than a user stop, in words that fit after "stopped because". */
+    internal fun stopReason(): String? {
         val routedAway = status.routedToRequested == false && status.routedDevice != null
         return when {
             routedAway -> "the audio moved away from the USB interface (to ${status.routedDevice}); the end of the take may hold a moment of that input"

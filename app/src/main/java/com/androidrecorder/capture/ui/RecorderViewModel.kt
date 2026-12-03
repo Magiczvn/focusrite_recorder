@@ -11,6 +11,7 @@ import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.CaptureStatus
 import com.androidrecorder.capture.service.StopCause
 import com.androidrecorder.capture.storage.RecordingRepository
+import com.androidrecorder.capture.storage.TakeFolder
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +135,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private fun onTakeEnded(status: CaptureStatus) {
         val stoppedHere = nameOnFinish
         nameOnFinish = false
+        // The Video tab reports its own takes.
+        if (status.take?.folder == TakeFolder.VIDEO) return
         when (val outcome = TakeEnd.of(status, stoppedHere)) {
             is TakeEnd.AskName -> naming.value = outcome.title
             is TakeEnd.Saved -> notices.show("Saved ${outcome.files} ${if (outcome.files == 1) "file" else "files"} in Recordings/UsbCapture.")

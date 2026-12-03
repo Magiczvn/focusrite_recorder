@@ -2,6 +2,7 @@ package com.androidrecorder.capture.service
 
 import com.androidrecorder.capture.audio.CaptureEvent
 import com.androidrecorder.capture.audio.StopReason
+import com.androidrecorder.capture.storage.TakeName
 
 enum class CapturePhase { IDLE, STARTING, RECORDING, STOPPING, FINISHED, FAILED }
 
@@ -32,6 +33,8 @@ data class CaptureStatus(
     val silenced: Boolean = false,
     /** Frames written when the platform first silenced this capture; the take holds silence from there. */
     val silencedAtFrames: Long? = null,
+    /** The take this status belongs to; null for a capture that failed before it started. */
+    val take: TakeName? = null,
 ) {
     val isActive: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING || phase == CapturePhase.STOPPING

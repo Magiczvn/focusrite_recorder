@@ -31,12 +31,14 @@ import com.androidrecorder.capture.ui.RecordingsScreen
 import com.androidrecorder.capture.ui.RecordingsViewModel
 import com.androidrecorder.capture.ui.TakeNameDialog
 import com.androidrecorder.capture.ui.VideoScreen
+import com.androidrecorder.capture.ui.VideoViewModel
 import com.androidrecorder.capture.storage.RecordingSession
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DiagnosticsViewModel by viewModels()
     private val recorder: RecorderViewModel by viewModels()
     private val recordings: RecordingsViewModel by viewModels()
+    private val video: VideoViewModel by viewModels()
 
     private val trashLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     NoticeToasts(recorder.notices)
                     NoticeToasts(recordings.notices)
+                    NoticeToasts(video.notices)
                     val pendingName by recorder.pendingName.collectAsState()
                     AppNavigation(
                         recorder = { modifier ->
@@ -99,7 +102,7 @@ class MainActivity : ComponentActivity() {
                         video = { modifier ->
                             val state by recorder.uiState.collectAsState()
                             val meters by recorder.meters.collectAsState()
-                            VideoScreen(state, meters, cameraPermission.value, camera::grant, recorder::clearClip, modifier)
+                            VideoScreen(video, state, meters, cameraPermission.value, camera::grant, recorder::clearClip, modifier)
                         },
                         recordings = { modifier ->
                             val state by recordings.uiState.collectAsState()

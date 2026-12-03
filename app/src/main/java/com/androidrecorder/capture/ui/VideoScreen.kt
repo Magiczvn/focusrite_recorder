@@ -1,10 +1,13 @@
 package com.androidrecorder.capture.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,12 +18,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,18 +30,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.androidrecorder.capture.video.CameraController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.androidrecorder.capture.video.CameraStatus
 import com.androidrecorder.capture.video.Lens
+import com.androidrecorder.capture.video.VideoTake
 
 data class CameraPermission(val granted: Boolean = false, val blocked: Boolean = false)
 
 /**
- * The Video tab, kept apart from the Record tab. The camera is open only while this tab is shown,
- * the camera permission is granted and the activity is started.
+ * The Video tab, kept apart from the Record tab. The camera is open only while this tab is shown, the
+ * camera permission is granted and the activity is started; closing the tab or leaving the app ends a take.
  */
 @Composable
 fun VideoScreen(
+    video: VideoViewModel,
     recorder: RecorderUiState,
     meters: MeterState,
     camera: CameraPermission,
@@ -48,31 +52,53 @@ fun VideoScreen(
     onClearClip: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val take by video.take.collectAsState()
+    val cameraStatus by video.camera.state.collectAsState()
+    KeepOrientationWhile(take.isActive)
     Column(
-        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         InputHeader(recorder)
         Box(
             Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.medium).background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
-            if (camera.granted) CameraPreview() else CameraPermissionPrompt(camera, onGrantCamera)
+            if (camera.granted) CameraPreview(video, take, cameraStatus) else CameraPermissionPrompt(camera, onGrantCamera)
         }
         Panel {
             meters.channels.forEachIndexed { i, meter ->
                 LevelMeterBar(CHANNEL_LABELS.getOrElse(i) { "Input ${i + 1}" }, meter, onClearClip = { onClearClip(i) })
             }
-            MeterScale()
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(formatElapsed(if (take.isActive) recorder.elapsedMs else 0), style = MaterialTheme.typography.headlineMedium)
+                Text(takeLine(take), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            RecordButton(
+                recording = take.phase == VideoTake.Phase.RECORDING || take.phase == VideoTake.Phase.STARTING,
+                stopping = take.phase == VideoTake.Phase.STOPPING,
+                enabled = take.isActive || video.canRecord(recorder),
+                onClick = if (take.isActive) video::stop else ({ video.record(recorder) }),
+            )
         }
     }
 }
 
+private fun takeLine(take: VideoTake): String = when (take.phase) {
+    VideoTake.Phase.IDLE -> "Video with the USB inputs as sound. Leaving this tab stops a take."
+    VideoTake.Phase.STARTING -> "Starting the USB audio, then the camera…"
+    VideoTake.Phase.RECORDING -> "Recording ${take.name}"
+    VideoTake.Phase.STOPPING -> "Saving…"
+    VideoTake.Phase.ENDED -> if (take.isClean) "Saved ${take.name}" else "Stopped: ${take.problem ?: "a file is incomplete"}"
+}
+
 @Composable
-private fun CameraPreview() {
+private fun CameraPreview(video: VideoViewModel, take: VideoTake, status: CameraStatus) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val controller = remember { CameraController(context.applicationContext) }
+    val lens by video.lens.collectAsState()
     // COMPATIBLE = TextureView: a SurfaceView sits under the window, so the Box background and clip would hide it.
     val previewView = remember {
         PreviewView(context).apply {
@@ -80,12 +106,18 @@ private fun CameraPreview() {
             scaleType = PreviewView.ScaleType.FIT_CENTER
         }
     }
-    var lens by rememberSaveable { mutableStateOf(Lens.BACK) }
-    val status by controller.state.collectAsState()
 
     DisposableEffect(owner, lens) {
-        controller.bind(owner, previewView.surfaceProvider, lens)
-        onDispose { controller.unbind() }
+        video.camera.bind(owner, previewView.surfaceProvider, lens)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) video.leave("the app left the screen")
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            video.leave("the Video tab was closed")
+            video.camera.unbind()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -97,12 +129,21 @@ private fun CameraPreview() {
         ) {
             (status as? CameraStatus.Failed)?.let { Banner("Camera: ${it.message}.", isError = true) }
             val other = if (lens == Lens.BACK) Lens.FRONT else Lens.BACK
-            if (controller.hasLens(other)) {
-                OutlinedButton(onClick = { lens = other }, enabled = status !is CameraStatus.Opening) {
+            if (!take.isActive && video.camera.hasLens(other)) {
+                OutlinedButton(onClick = { video.selectLens(other) }, enabled = status !is CameraStatus.Opening) {
                     Text("Use ${other.label} camera")
                 }
             }
         }
+    }
+}
+
+/** A rotation recreates the activity and would close the camera, so it is held while a take runs. */
+@Composable
+private fun KeepOrientationWhile(active: Boolean) {
+    val activity = LocalContext.current as? Activity ?: return
+    LaunchedEffect(active) {
+        activity.requestedOrientation = if (active) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 }
 

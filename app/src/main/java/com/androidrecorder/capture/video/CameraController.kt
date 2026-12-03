@@ -12,11 +12,15 @@ import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoRecordEvent
 import androidx.camera.video.VideoCapture
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import com.androidrecorder.capture.audio.CaptureLog
+import com.androidrecorder.capture.storage.TakeName
+import com.androidrecorder.capture.storage.VideoStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +49,7 @@ class CameraController(private val context: Context) {
 
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
+    private var video: VideoCapture<Recorder>? = null
     private var stateObserver: Observer<CameraState>? = null
     /** Bumped on every bind and unbind, so a provider that arrives after [unbind] binds nothing. */
     private var generation = 0
@@ -66,7 +71,19 @@ class CameraController(private val context: Context) {
         detachObserver()
         provider?.unbindAll()
         camera = null
+        video = null
         status.value = CameraStatus.Off
+    }
+
+    /**
+     * Starts a video-only recording of [take] into [VideoStore]. Audio is never enabled. [onEvent]
+     * runs on the main thread. Throws if the camera is not bound or the recorder refuses to start.
+     */
+    fun startRecording(take: TakeName, onEvent: (VideoRecordEvent) -> Unit): Recording {
+        val capture = checkNotNull(video) { "the camera is not open" }
+        return capture.output
+            .prepareRecording(context, VideoStore.outputOptions(context.contentResolver, take))
+            .start(ContextCompat.getMainExecutor(context)) { onEvent(it) }
     }
 
     fun hasLens(lens: Lens): Boolean = provider?.let { runCatching { it.hasCamera(lens.selector) }.getOrDefault(false) } ?: (lens == Lens.BACK)
@@ -87,6 +104,7 @@ class CameraController(private val context: Context) {
         val bound = runCatching { provider.bindToLifecycle(owner, lens.selector, preview, video) }
             .getOrElse { return fail("the ${lens.label} camera could not be opened", it) }
         camera = bound
+        this.video = video
         val observer = Observer<CameraState> { onCameraState(it, lens) }
         stateObserver = observer
         bound.cameraInfo.cameraState.observe(owner, observer)
