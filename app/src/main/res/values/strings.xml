@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">USB Capture Harness</string>
+    <string name="app_name">Magicz Recorder</string>
     <string name="notification_channel_capture">Capture in progress</string>
     <string name="notification_capture_title">Recording from USB input</string>
     <string name="notification_capture_text">Capture is running. Open the app for levels and status.</string>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A studio microphone in molten gold-to-lava with steel cradle and ember sound waves. Kept inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M33.2,36A24,24 0,0 0,33.2 60M74.8,36A24,24 0,0 1,74.8 60"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFF7A1A" />
+    <path
+        android:pathData="M27,31.5A31,31 0,0 0,27 64.5M81,31.5A31,31 0,0 1,81 64.5"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeColor="#99E8401F" />
+    <path android:pathData="M54,29a9,9 0,0 1,9 9v16a9,9 0,0 1,-18 0v-16a9,9 0,0 1,9 -9z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54" android:startY="29"
+                android:endX="54" android:endY="63"
+                android:startColor="#FFFFD05A"
+                android:centerColor="#FFFF7A1A"
+                android:endColor="#FFC8261A" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M47,39.5h14M47,45h14M47,50.5h14"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeColor="#8C1A0A06" />
+    <path
+        android:pathData="M40,52a14,14 0,0 0,28 0M54,66v9M46,75h16"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFC9D3DE" />
+</vector>

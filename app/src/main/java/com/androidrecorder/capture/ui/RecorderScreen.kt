@@ -89,7 +89,7 @@ private fun InputHeader(state: RecorderUiState) {
             Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AppIcons.Usb, contentDescription = null, tint = if (connected) StudioColors.Signal else MaterialTheme.colorScheme.outline)
+            Icon(AppIcons.Usb, contentDescription = null, tint = if (connected) StudioColors.Ember else MaterialTheme.colorScheme.outline)
         }
         Column(Modifier.weight(1f)) {
             Text(state.input?.name ?: "No USB interface", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

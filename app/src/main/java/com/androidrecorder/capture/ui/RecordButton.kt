@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,7 +35,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val active = enabled && !stopping
-    val ring = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
+    val ring = if (active) StudioColors.Steel else MaterialTheme.colorScheme.outlineVariant
     val innerSize by animateDpAsState(if (recording) 34.dp else 64.dp, label = "inner")
     val corner by animateDpAsState(if (recording) 8.dp else 32.dp, label = "corner")
     val label = when {
@@ -56,12 +57,15 @@ fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClic
                 Modifier
                     .size(innerSize)
                     .alpha(if (active) 1f else 0.35f)
-                    .background(StudioColors.Record, RoundedCornerShape(corner)),
+                    .background(MoltenBrush, RoundedCornerShape(corner)),
             )
         }
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** Gold to lava, the same fill as the launcher icon's microphone. */
+private val MoltenBrush = Brush.verticalGradient(listOf(StudioColors.Gold, StudioColors.Ember, StudioColors.Record))
 
 /** "● REC" with a slow blink while recording, "READY"/"OFFLINE" otherwise. */
 @Composable
