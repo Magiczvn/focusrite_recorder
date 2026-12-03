@@ -1,7 +1,7 @@
 # USB Capture Harness (Android)
 
 Android app that records from a class-compliant USB audio interface without the quality loss of the stock recorder.
-Reference hardware: Focusrite Scarlett Solo 4th Gen (UAC2, 2 in: ch1 mic XLR, ch2 Inst) on Samsung Galaxy S22 Ultra.
+Reference hardware: Focusrite Scarlett Solo 4th Gen (UAC2, 2 in: ch1 = Input 1 Inst/line jack, ch2 = Input 2 mic XLR) on Samsung Galaxy S22 Ultra.
 
 ## Current decision
 
@@ -24,6 +24,8 @@ Measured 2026-12-02 on SM-S908E, Android 16, One UI 8 (`plans/reports/measuremen
 5. **Yes:** the phone powers the Scarlett for 10 minutes with phantom off. No drops, no device loss.
 
 If the Scarlett is plugged in but missing from `dumpsys media.audio_policy`, reboot the phone (see the report).
+
+**Playback through the Scarlett breaks its USB audio path (found 2026-12-03).** The first output stream to the Scarlett plays, but once it goes to standby (pause, end of file) the next stream start fails. If nothing holds the device, the kernel's 2 s USB autosuspend (`/sys/bus/usb/devices/2-1/power`, `control=auto`) then fails and the device leaves the bus (`UsbHostManager: Removed device`) with its LED still on. If the device is kept resumed (an open usbfs handle, tried and removed), it stays on the bus but every USB stream start fails with `AGM ... Error:-131` and retries every ~50 ms: playback is silent and `AudioRecord` delivers about 28% of real-time frames (the timer crawls, the file is short). Only a replug recovers either state. Capture alone is fine: capture, stop, capture again works with or without autosuspend. So playback defaults to the phone speaker, the interface option carries a warning, and nothing keeps the device awake (a visible drop is better than silently short files). System sounds routed to the Scarlett can trigger the same fault.
 
 **Default hardware condition: 48V phantom power is OFF.** All development, tests and measurements assume phantom off unless a case says otherwise. Phantom-on is an optional extra case, never a prerequisite or a blocker.
 
@@ -55,7 +57,7 @@ $env:JAVA_HOME = 'D:\Tools\android-build\jdk'
 audio/    UsbCaptureEngine, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions
-ui/       AppTheme, AppIcons, AppNavigation, RecorderScreen/ViewModel, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel, PlaybackController, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
+ui/       AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel, PlaybackController, PlaybackOutput, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

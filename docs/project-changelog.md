@@ -2,8 +2,21 @@
 
 ## 2026-12-03
 
+### Added
+- Stopping a recording on the Record tab opens a "Name this recording" dialog, prefilled (and selected) with the default name; Save renames every file of the take, Keep leaves the default. Only complete takes are offered; a take that stopped on a problem keeps its banner instead.
+- Library: "Play through" choice between the phone speaker (default) and the USB interface, with a warning that playing through the interface can disconnect it on this phone. Applies immediately, even while playing, and is remembered.
+
+### Changed (names and notices)
+- Default take name is now `yyMMdd-HHmmss` (for example `261203-140438.wav`, with `-partNN` / `-inst` / `-mic` as before) instead of `usbcapture-yyyyMMdd-HHmmss-48000hz`. Older takes keep their names and still list.
+- One-off notices (saved, renamed, moved to trash, playback errors, listing errors) are toasts now instead of banners that took space on screen. Conditions that stay true (route warning, no interface, lost audio blocks, a take that stopped on a problem) remain banners.
+
+### Fixed
+- Library sometimes showed "Could not list recordings": a newer reload cancelled the running one and the cancellation was reported as a failure. Cancellation is no longer treated as an error.
+- The Scarlett disconnected (LED on, gone from Android) a few seconds after audio played out through it. Root cause is in the phone's USB audio path: after a playback stream to the Scarlett stops, the next USB stream start fails (`AGM Error:-131`), and the kernel's USB autosuspend then drops the device. A first fix that held a USB connection open kept the device on the bus but left the path stuck, so later recordings got only ~28% of real-time frames (the timer ran slowly, files came out short); it was removed. Playback now defaults to the phone speaker, and choosing the interface shows a warning. Verified on the S22: capture, stop, capture again delivers full frames.
+- Input labels and split files were swapped for the Scarlett Solo 4th Gen: USB channel 1 is Input 1 (instrument/line jack) and channel 2 is Input 2 (XLR mic). Meters now read "Input 1 · Inst" / "Input 2 · Mic", channel 1 goes to `-inst.wav` and channel 2 to `-mic.wav`. Split files recorded before this fix have the two suffixes the wrong way round.
+
 ### Changed (ember palette and app icon)
-- App name is now "Magicz Recorder" (launcher label only; package id, the `Recordings/UsbCapture` folder and the `usbcapture-` file prefix are unchanged so existing recordings stay in the Library).
+- App name is now "Magicz Recorder" (launcher label only; the package id and the `Recordings/UsbCapture` folder are unchanged so existing recordings stay in the Library).
 - New adaptive launcher icon (`mipmap-anydpi/ic_launcher`): a gold-to-lava microphone with ember sound waves on smoky slate, plus a monochrome layer for themed icons. Replaces the green vector icon.
 - App palette moved to ember tones: slate surfaces, orange primary, gold secondary, steel tertiary; the record button uses the same gold-to-lava gradient as the icon. Meter colours keep the audio convention (green good, amber hot, red clip).
 
