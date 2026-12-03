@@ -2,6 +2,9 @@
 
 ## 2026-12-03
 
+### Added (Phase 07)
+- Output modes `stereo` (default), `split` (`<session>-mic.wav` from ch1, `<session>-inst.wav` from ch2) and `both`, chosen with `--es output`. `WavWriter` writes every block to each `WavOutput` through `WavTrack`, so all files of a session hold the same frames; a size limit stops them all at the same frame and failures name the file. Verified on the S22 Ultra: mono files are byte-identical to the stereo channels, and unplugging stops both split files at the same frame. 81 JVM unit tests.
+
 ### Verified (Phase 06)
 - On the S22 Ultra: A1 and a 2 min P1 write 16-bit WAV (`grid=16-bit`, `header_ok=yes`), HAL PCM_16 48 kHz on USB, 0 dropped blocks, no gaps, 11.52 MB/min. P2: unplugging stops the capture on `ROUTE_MISMATCH` with no frames written after the reroute.
 
