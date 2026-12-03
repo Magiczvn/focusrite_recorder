@@ -1,0 +1,45 @@
+package com.androidrecorder.capture.ui
+
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+
+enum class AppScreen(val label: String) { RECORDER("Recorder"), DIAGNOSTICS("Diagnostics") }
+
+/** Bottom navigation between the screens; each screen is passed in with its own state. */
+@Composable
+fun AppNavigation(
+    recorder: @Composable (Modifier) -> Unit,
+    diagnostics: @Composable (Modifier) -> Unit,
+) {
+    var current by rememberSaveable { mutableStateOf(AppScreen.RECORDER) }
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                AppScreen.entries.forEach { screen ->
+                    NavigationBarItem(
+                        selected = current == screen,
+                        onClick = { current = screen },
+                        icon = {},
+                        label = { Text(screen.label) },
+                    )
+                }
+            }
+        },
+    ) { inner ->
+        val content = Modifier.padding(inner).consumeWindowInsets(inner)
+        when (current) {
+            AppScreen.RECORDER -> recorder(content)
+            AppScreen.DIAGNOSTICS -> diagnostics(content)
+        }
+    }
+}

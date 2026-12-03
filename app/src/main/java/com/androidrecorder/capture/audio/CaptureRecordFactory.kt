@@ -30,7 +30,24 @@ internal object CaptureRecordFactory {
 
         val unprocessedSupported =
             audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-        val source = resolveSource(config.source, unprocessedSupported)
+        val candidates = candidateSources(config.source)
+        var lastFailure: Throwable? = null
+        for (source in candidates) {
+            try {
+                val record = build(source, encoding, minBytes, config, device)
+                val bufferSamples = minBytes / config.encoding.bytesPerSample / channels * channels
+                return OpenedRecord(record, source, unprocessedSupported, bufferSamples)
+            } catch (e: Exception) {
+                lastFailure = e
+                CaptureLog.line("source_unavailable", "source" to source, "message" to e.message)
+            }
+        }
+        throw checkNotNull(lastFailure)
+    }
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    private fun build(source: SourceChoice, encoding: Int, minBytes: Int, config: CaptureConfig, device: AudioDeviceInfo): AudioRecord {
+        val channels = CaptureConfig.CHANNEL_COUNT
         val record = AudioRecord.Builder()
             .setAudioSource(source.toAudioSource())
             .setAudioFormat(
@@ -54,8 +71,7 @@ internal object CaptureRecordFactory {
             record.release()
             throw e
         }
-        val bufferSamples = minBytes / config.encoding.bytesPerSample / channels * channels
-        return OpenedRecord(record, source, unprocessedSupported, bufferSamples)
+        return record
     }
 
     private fun CaptureEncoding.toAudioFormat(): Int = when (this) {
@@ -65,12 +81,13 @@ internal object CaptureRecordFactory {
         CaptureEncoding.PCM_24_PACKED -> AudioFormat.ENCODING_PCM_24BIT_PACKED
     }
 
-    /** AUTO prefers the raw source and falls back to the one the CDD requires to be free of AGC and NS. */
-    private fun resolveSource(choice: SourceChoice, unprocessedSupported: Boolean): SourceChoice = when {
-        choice != SourceChoice.AUTO -> choice
-        unprocessedSupported -> SourceChoice.UNPROCESSED
-        else -> SourceChoice.VOICE_RECOGNITION
-    }
+    /**
+     * AUTO tries the raw source first and falls back to the one the CDD requires to be free of AGC
+     * and NS. UNPROCESSED is tried even when the platform does not advertise it: the reference phone
+     * reports it unsupported, yet routes it to USB with no processing (Phase 05).
+     */
+    fun candidateSources(choice: SourceChoice): List<SourceChoice> =
+        if (choice == SourceChoice.AUTO) listOf(SourceChoice.UNPROCESSED, SourceChoice.VOICE_RECOGNITION) else listOf(choice)
 
     private fun SourceChoice.toAudioSource(): Int = when (this) {
         SourceChoice.UNPROCESSED -> MediaRecorder.AudioSource.UNPROCESSED

@@ -16,14 +16,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.app.NotificationManagerCompat
+import com.androidrecorder.capture.ui.AppNavigation
 import com.androidrecorder.capture.ui.AutostartRequest
 import com.androidrecorder.capture.ui.DiagnosticsActions
 import com.androidrecorder.capture.ui.DiagnosticsScreen
 import com.androidrecorder.capture.ui.DiagnosticsViewModel
 import com.androidrecorder.capture.ui.PermissionState
+import com.androidrecorder.capture.ui.RecorderActions
+import com.androidrecorder.capture.ui.RecorderScreen
+import com.androidrecorder.capture.ui.RecorderViewModel
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DiagnosticsViewModel by viewModels()
+    private val recorder: RecorderViewModel by viewModels()
     private var recordAudioBlocked = false
 
     private val permissionLauncher =
@@ -44,11 +49,28 @@ class MainActivity : ComponentActivity() {
             onStart = viewModel::start,
             onStop = viewModel::stop,
         )
+        val recorderActions = RecorderActions(
+            onGrantPermissions = ::onGrantPermissions,
+            onRecord = recorder::record,
+            onStop = recorder::stop,
+            onClearClip = recorder::clearClip,
+            onSelectOutput = recorder::selectOutput,
+            onSelectPartMinutes = recorder::selectPartMinutes,
+        )
         setContent {
             MaterialTheme {
                 Surface {
-                    val state by viewModel.uiState.collectAsState()
-                    DiagnosticsScreen(state, actions)
+                    AppNavigation(
+                        recorder = { modifier ->
+                            val state by recorder.uiState.collectAsState()
+                            val meters by recorder.meters.collectAsState()
+                            RecorderScreen(state, meters, recorderActions, modifier)
+                        },
+                        diagnostics = { modifier ->
+                            val state by viewModel.uiState.collectAsState()
+                            DiagnosticsScreen(state, actions, modifier)
+                        },
+                    )
                 }
             }
         }
@@ -129,14 +151,14 @@ class MainActivity : ComponentActivity() {
     private fun refreshPermissions() {
         val recordAudio = isGranted(Manifest.permission.RECORD_AUDIO)
         if (recordAudio) recordAudioBlocked = false
-        viewModel.setPermissions(
-            PermissionState(
-                recordAudio = recordAudio,
-                // Covers both the runtime permission (API 33+) and notifications switched off in settings.
-                notifications = NotificationManagerCompat.from(this).areNotificationsEnabled(),
-                recordAudioBlocked = recordAudioBlocked,
-            ),
+        val state = PermissionState(
+            recordAudio = recordAudio,
+            // Covers both the runtime permission (API 33+) and notifications switched off in settings.
+            notifications = NotificationManagerCompat.from(this).areNotificationsEnabled(),
+            recordAudioBlocked = recordAudioBlocked,
         )
+        viewModel.setPermissions(state)
+        recorder.setPermissions(state)
     }
 
     private fun isGranted(permission: String): Boolean =

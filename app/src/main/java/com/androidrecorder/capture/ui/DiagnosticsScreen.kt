@@ -60,7 +60,7 @@ fun DiagnosticsScreen(state: DiagnosticsUiState, actions: DiagnosticsActions, mo
 }
 
 @Composable
-private fun PermissionSection(permissions: PermissionState, onGrant: () -> Unit) {
+internal fun PermissionSection(permissions: PermissionState, onGrant: () -> Unit) {
     when {
         !permissions.recordAudio -> Banner(
             if (permissions.recordAudioBlocked) {
