@@ -39,7 +39,7 @@ Plan: `plans/261203-1659-in-app-video-recording/plan.md`
 | Phase | Status | Notes |
 |---|---|---|
 | 12 CameraX setup, permission, Video tab with preview | Complete | 2026-12-03; 138 JVM tests. CameraX 1.3.4 builds on SDK 34. Device: both lenses, preview + video streams 1920x1080 together, camera closes off-tab and on Home, permanent denial opens settings, Record-tab take unaffected |
-| 13 Video-only recording started with the audio capture | Not started | Audio refused or rerouted means no video |
+| 13 Video-only recording started with the audio capture | Complete | 148 JVM tests. Device: 1 min take gives a portrait H.264 1080p MP4 (video only) and a clean 16-bit WAV; tab close, Home, notification Stop and USB unplug end both. Audio refused or rerouted means no video; timestamps moved to 15, video take naming to 16 |
 | 14 WAV to AAC and remux into the final MP4 | Not started | Post-stop, keeps video + WAV if it fails |
 | 15 A/V sync | Not started | Target ±20 ms, no drift over 10 min |
 | 16 Library Video section, failure handling, device tests | Not started | Video kept apart from audio: own tab, own folders, own Library section |

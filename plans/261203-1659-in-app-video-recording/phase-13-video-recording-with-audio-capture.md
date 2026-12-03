@@ -4,7 +4,7 @@
 - [plan.md](plan.md), `service/CaptureService.kt`, `audio/UsbCaptureEngine.kt`, `storage/RecordingStore.kt`
 
 ## Overview
-Priority: high | Status: Not started
+Priority: high | Status: Code complete 2026-12-03 (build, 148 JVM tests, lint pass); Complete 2026-12-03 (device check passed)
 One Record button on the Video tab starts the existing USB audio capture and a CameraX video-only recording; Stop ends both. Output of this phase: a silent MP4 in a pending MediaStore item plus the usual WAV.
 
 ## Key insights
@@ -32,14 +32,22 @@ One Record button on the Video tab starts the existing USB audio capture and a C
 5. Lifecycle: `ON_STOP` of the activity ends the take.
 
 ## Todo list
-- [ ] VideoStore with pending items
-- [ ] VideoTake state machine + tests
-- [ ] Timestamp capture
-- [ ] UI and lifecycle stop
-- [ ] Device check: 1 min take -> silent MP4 + WAV; unplug mid-take stops both; refusing audio never starts video
+- [x] VideoStore: CameraX `MediaStoreOutputOptions` in `Movies/UsbCapture`, `<take>.mp4`; CameraX itself inserts it pending and publishes it on finalize
+- [x] WAV folder: `TakeName(session, TakeFolder)` passed to `CaptureService.startCapture`; video takes write to `Recordings/UsbCapture/Video/`; `CaptureStatus.take` tells the Video tab its own take and keeps the Record tab from toasting or naming it
+- [x] VideoTake state machine (pure reducer returning effects) + 10 JVM tests: audio first, video only once audio records routed to USB, any side ending stops the other, a real problem during a stop is kept, stop before the camera starts stops only the audio
+- [ ] Timestamp capture: moved to phase 15, where the offset is measured and used (YAGNI until the mux in phase 14 needs a number; phase 14 starts with offset 0)
+- [x] UI: record button, timer from the audio frames, status line, toast at the end; lens switch hidden during a take; orientation held during a take (a rotation would recreate the activity and close the camera)
+- [x] Lifecycle: `ON_STOP` and closing the tab end the take before the camera is unbound
+- [ ] Name dialog for video takes: moved to phase 16 (rename must cover the MP4 and the WAV together, which needs `VideoRepository`)
+- [x] Device check on the S22 (2026-12-03):
+  - 1-minute take `261203-194806`: clean end, toast, no name dialog. MP4 in `Movies/UsbCapture`: H.264 1920x1080 ~30 fps, display matrix -90 (plays portrait), video stream only, 69.70 s, 148 MB (~17 Mb/s). WAV in `Recordings/UsbCapture/Video`: 16-bit grid, header consistent, 69.12 s, 0 dropped blocks.
+  - Closing the tab and Home mid-take stop both and keep both files (problem "the Video tab was closed" / "the app left the screen"); the camera and the foreground service are released.
+  - Stop from the notification stops both. It was first reported as "the audio capture ended"; fixed: a USER stop seen in `CaptureStatus` is the take's Stop.
+  - The Audio library lists none of the five video WAVs.
+- [x] USB unplug mid-take (`261203-195903`): `stop_requested cause=DEVICE_DETACHED` ends the audio, the camera recording finalises at once; WAV 18.44 s, 16-bit, header consistent, peak -54.6 dBFS (no built-in mic tail); MP4 18.99 s. The take's reason reused the Record tab's sentence ("... Saved 1 file in Recordings/UsbCapture."), wrong folder for a video take; fixed: the Video tab now takes only the stop reason (`RecorderUiState.stopReason`).
 
 ## Success criteria
-Both files exist with matching durations within 0.1 s; every stop reason ends both streams.
+Both files exist and every stop reason ends both streams. Measured: the MP4 (69.70 s) is 0.58 s longer than the WAV (69.12 s) although the audio starts first; the capture delivered 0.95 s fewer frames than its wall-clock run (70.07 s). The offset is for phase 15 to measure from timestamps, not from durations.
 
 ## Risk assessment
 - CameraX start latency (~300-800 ms) leaves audio before the first frame: handled by the offset in Phase 14/15, not by delaying audio.

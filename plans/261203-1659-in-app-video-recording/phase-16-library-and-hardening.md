@@ -30,6 +30,7 @@ Show video takes in the Library with their WAV, and harden the long-take cases.
 ## Todo list
 - [ ] Grouping and repository changes + tests
 - [ ] Card UI, open/share
+- [ ] Name dialog after a video take (moved from phase 13) and rename of MP4 + WAV together
 - [ ] Mux retry
 - [ ] Thermal and space watches
 - [ ] Long-take device report in `plans/reports/`

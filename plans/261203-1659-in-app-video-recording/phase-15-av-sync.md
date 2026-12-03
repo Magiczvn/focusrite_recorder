@@ -30,6 +30,7 @@ Offset used by `VideoMuxer` = computed (timestamps) + user correction. Both logg
 4. If constant: set default correction; if drifting: stop and report (reopen the Camera2 alternative).
 
 ## Todo list
+- [ ] Capture the timestamps (moved from phase 13): first video frame sensor timestamp (Camera2Interop session capture callback) and `AudioRecord.getTimestamp(TIMEBASE_BOOTTIME)` frame/time pairs, read off the capture thread
 - [ ] Timestamp source logged
 - [ ] measure-av-sync.py + tests
 - [ ] Measurement report

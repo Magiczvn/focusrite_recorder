@@ -2,6 +2,13 @@
 
 ## 2026-12-03
 
+### Added (Milestone 3, phase 13: video takes)
+- The Video tab records: one button starts the USB audio capture first and the camera (video only, no CameraX audio) once the audio records from the Scarlett; Stop ends both. A capture that is refused, fails or is routed away never starts the camera.
+- Any side that ends stops the other: Stop on either tab, the notification, USB unplug, routing change, a camera error, closing the Video tab or leaving the app. The take keeps the first reason and the toast says what was saved.
+- Files: the MP4 goes to `Movies/UsbCapture/<take>.mp4` (CameraX publishes it when finalised; silent until phase 14 adds the sound); the WAV goes to `Recordings/UsbCapture/Video/`, so the Audio library never lists it. `CaptureService.startCapture` takes a `TakeName` (session name and folder), carried in `CaptureStatus.take`.
+- Rotation is held during a take (a rotation would recreate the activity and close the camera); the lens switch is hidden during a take. The lens choice now survives leaving the tab (`VideoViewModel`).
+- Verified: build, 148 JVM tests (10 new for the `VideoTake` state machine), lint. On the S22: a 1-minute take gives a portrait H.264 1920x1080 MP4 (video only, 69.70 s) and a 16-bit WAV (69.12 s, 0 dropped blocks); closing the tab, Home and the notification Stop end both and keep both files; the Audio library lists none of the video WAVs. Found on the device and fixed: Stop from the notification was reported as a failure ("the audio capture ended"). Unplugging the Scarlett mid-take stops both and keeps both files (WAV clean, no built-in mic tail); its reason had reused the Record tab sentence naming the audio folder, now only the reason is shown.
+
 ### Added (Milestone 3, phase 12: Video tab)
 - New Video tab between Record and Library, kept apart from audio recording. It shows the camera preview (back camera, switch to front), the USB input header and the Mic/Inst meters (they move only while a take records; video recording arrives in phase 13).
 - CameraX 1.3.4 (camera2, lifecycle, video, view); builds against SDK 34. The preview is bound together with a video-only 1080p `VideoCapture` so the stream combination is proven now; CameraX audio is never enabled.
