@@ -39,7 +39,7 @@ class RecorderActions(
     val onKeepTakeName: () -> Unit,
 )
 
-private val CHANNEL_LABELS = listOf("Input 1 · Inst", "Input 2 · Mic")
+internal val CHANNEL_LABELS = listOf("Input 1 · Inst", "Input 2 · Mic")
 
 @Composable
 fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: RecorderActions, modifier: Modifier = Modifier) {
@@ -98,7 +98,7 @@ fun TakeNameDialog(pendingName: String?, actions: RecorderActions) {
 }
 
 @Composable
-private fun InputHeader(state: RecorderUiState) {
+internal fun InputHeader(state: RecorderUiState) {
     val connected = state.input != null
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(

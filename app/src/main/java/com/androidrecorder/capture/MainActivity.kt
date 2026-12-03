@@ -14,9 +14,11 @@ import androidx.activity.viewModels
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import com.androidrecorder.capture.ui.AppNavigation
 import com.androidrecorder.capture.ui.AppTheme
 import com.androidrecorder.capture.ui.AutostartRequest
+import com.androidrecorder.capture.ui.CameraPermission
 import com.androidrecorder.capture.ui.DiagnosticsActions
 import com.androidrecorder.capture.ui.DiagnosticsScreen
 import com.androidrecorder.capture.ui.DiagnosticsViewModel
@@ -28,6 +30,7 @@ import com.androidrecorder.capture.ui.RecordingsActions
 import com.androidrecorder.capture.ui.RecordingsScreen
 import com.androidrecorder.capture.ui.RecordingsViewModel
 import com.androidrecorder.capture.ui.TakeNameDialog
+import com.androidrecorder.capture.ui.VideoScreen
 import com.androidrecorder.capture.storage.RecordingSession
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +46,9 @@ class MainActivity : ComponentActivity() {
         viewModel.setPermissions(state)
         recorder.setPermissions(state)
     }
+
+    private val cameraPermission = mutableStateOf(CameraPermission())
+    private val camera = CameraPermissionRequester(this) { cameraPermission.value = it }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +96,11 @@ class MainActivity : ComponentActivity() {
                             val meters by recorder.meters.collectAsState()
                             RecorderScreen(state, meters, recorderActions, modifier)
                         },
+                        video = { modifier ->
+                            val state by recorder.uiState.collectAsState()
+                            val meters by recorder.meters.collectAsState()
+                            VideoScreen(state, meters, cameraPermission.value, camera::grant, recorder::clearClip, modifier)
+                        },
                         recordings = { modifier ->
                             val state by recordings.uiState.collectAsState()
                             RecordingsScreen(state, recordingsActions, modifier)
@@ -104,6 +115,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         permissions.refresh()
+        camera.refresh()
         // On recreation the launch intent is the same one: do not prompt or autostart a second time.
         if (savedInstanceState == null) {
             if (!permissions.hasRecordAudio()) permissions.request()
@@ -130,6 +142,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         permissions.refresh()
+        camera.refresh()
     }
 
     private fun handleAutostart(intent: Intent) {

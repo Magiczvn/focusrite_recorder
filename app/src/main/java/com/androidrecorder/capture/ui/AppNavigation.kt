@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class AppScreen(val label: String, val icon: ImageVector) {
     RECORDER("Record", AppIcons.Mic),
+    VIDEO("Video", AppIcons.Videocam),
     RECORDINGS("Library", AppIcons.Library),
     DIAGNOSTICS("Diagnostics", AppIcons.Tune),
 }
@@ -26,6 +27,7 @@ enum class AppScreen(val label: String, val icon: ImageVector) {
 @Composable
 fun AppNavigation(
     recorder: @Composable (Modifier) -> Unit,
+    video: @Composable (Modifier) -> Unit,
     recordings: @Composable (Modifier) -> Unit,
     diagnostics: @Composable (Modifier) -> Unit,
 ) {
@@ -47,6 +49,7 @@ fun AppNavigation(
         val content = Modifier.padding(inner).consumeWindowInsets(inner)
         when (current) {
             AppScreen.RECORDER -> recorder(content)
+            AppScreen.VIDEO -> video(content)
             AppScreen.RECORDINGS -> recordings(content)
             AppScreen.DIAGNOSTICS -> diagnostics(content)
         }
