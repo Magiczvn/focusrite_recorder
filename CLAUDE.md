@@ -9,9 +9,9 @@ Reference hardware: Focusrite Scarlett Solo 4th Gen (UAC2, 2 in: ch1 = Input 1 I
 
 - **Path A (chosen 2026-12-02):** capture through the Android audio stack with `AudioRecord`, UNPROCESSED source, lossless WAV. Milestone 2 turns the harness into a full recorder.
 - **Path B (deferred, may be revisited):** userspace UAC2 driver over usbdevfs/libusb for 24-bit or native high rates. The user decided to stay on Path A for now. Do not write NDK code unless the user reopens this. Prerequisites if it is reopened: move the project to a path without spaces, install NDK and CMake.
-- The measurement harness (Milestone 1) is complete; the diagnostics screen stays as the third tab, after Record and Library.
+- The measurement harness (Milestone 1) is complete; the diagnostics screen stays as the last tab, after Record, Video and Library.
 
-Active plan: `plans/261202-1925-path-a-full-recorder/plan.md` (Milestone 2). Milestone 1 plan: `plans/261202-1303-usb-capture-harness-app/plan.md`. Work one phase at a time and tick its todo list.
+Active plan: `plans/261202-1925-path-a-full-recorder/plan.md` (Milestone 2). In progress: `plans/261203-1659-in-app-video-recording/plan.md` (Milestone 3, in-app video, kept apart from audio recording). Milestone 1 plan: `plans/261202-1303-usb-capture-harness-app/plan.md`. Work one phase at a time and tick its todo list.
 
 ## Assumptions and what Phase 05 measured
 
@@ -59,7 +59,8 @@ MainActivity, RecordPermissionRequester
 audio/    UsbCaptureEngine, SilenceWatch, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions
-ui/       AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
+video/    CameraController
+ui/       VideoScreen, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, RecordButton, LevelMeterBar, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

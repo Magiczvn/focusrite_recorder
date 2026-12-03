@@ -2,6 +2,16 @@
 
 ## 2026-12-03
 
+### Added (Milestone 3, phase 12: Video tab)
+- New Video tab between Record and Library, kept apart from audio recording. It shows the camera preview (back camera, switch to front), the USB input header and the Mic/Inst meters (they move only while a take records; video recording arrives in phase 13).
+- CameraX 1.3.4 (camera2, lifecycle, video, view); builds against SDK 34. The preview is bound together with a video-only 1080p `VideoCapture` so the stream combination is proven now; CameraX audio is never enabled.
+- `CAMERA` permission, asked only from the Video tab (audio-only users are never asked at launch), with the same "denied permanently, open settings" handling as the microphone. Camera errors (in use by another app, disabled, stream config) are shown on the preview and logged as `camera_error` / `camera_failed`. The camera is open only while the Video tab is shown and the app is in the foreground.
+- The preview uses a TextureView (`PreviewView` COMPATIBLE mode): the default SurfaceView sits under the window and the tab's background hid it (black preview on the S22). The preview asks for 16:9 like the video, so it frames what will be recorded (it was 4:3).
+- Verified: build, 138 JVM tests, lint; on the S22 both lenses, preview + video streams 1920x1080 together, the camera closes off the tab and on Home, permanent denial opens settings, and a Record-tab take afterwards is clean (16-bit grid, 0 dropped blocks).
+
+### Changed (app icon)
+- Launcher icon is now the pixel-art winged knight supplied by the user. Adaptive icon: the art is the foreground (`mipmap-*/ic_launcher_foreground.png`, 80 dp in the 108 dp layer, so the launcher mask also trims the art's rounded black corners) on a sky-navy background; the themed (monochrome) layer is derived from the art's brightness. Replaces the ember microphone vectors. Checked on the S22 home screen.
+
 ### Fixed (codebase review, `plans/reports/code-reviewer-261203-1430-*.md`)
 - Rename (Library and after Stop) is all or nothing. It refuses a name another take already uses (ignoring case), names ending in `-mic`, `-inst` or `-partNN` (they were read back as a track or part and merged takes), empty names and names starting with a dot; the dialog explains why. Every new file name is read back, because MediaStore may store `name (1).wav`; any failure renames the files already done back to the old name.
 - A stop the capture thread does not confirm within 3 s no longer leaves the app stuck in "stopping": the watchdog stops the `AudioRecord` so a blocked read returns, a second Stop tap does the same, and the Record tab says the stop is taking too long.

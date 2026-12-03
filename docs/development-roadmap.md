@@ -30,6 +30,20 @@ Plan: `plans/261202-1925-path-a-full-recorder/plan.md`
 | 10 Recordings list and playback | Complete | 2026-12-03; 114 JVM tests. Library tab (was Recordings): sessions grouping split files and parts, duration from the WAV header, incomplete flag, play/pause/seek, rename (whole session), share, trash via the system request. Device: list, playback, rename and trash (30-day MediaStore trash) verified |
 | 11 FLAC export | Not started, optional | Spike first: MediaCodec output format |
 
+## Milestone 3: In-app video with Scarlett audio
+
+Approved 2026-12-03. CameraX films video only; the existing USB capture records the sound; after stop the WAV is encoded to AAC and muxed into the MP4, and the WAV is kept.
+
+Plan: `plans/261203-1659-in-app-video-recording/plan.md`
+
+| Phase | Status | Notes |
+|---|---|---|
+| 12 CameraX setup, permission, Video tab with preview | Complete | 2026-12-03; 138 JVM tests. CameraX 1.3.4 builds on SDK 34. Device: both lenses, preview + video streams 1920x1080 together, camera closes off-tab and on Home, permanent denial opens settings, Record-tab take unaffected |
+| 13 Video-only recording started with the audio capture | Not started | Audio refused or rerouted means no video |
+| 14 WAV to AAC and remux into the final MP4 | Not started | Post-stop, keeps video + WAV if it fails |
+| 15 A/V sync | Not started | Target ±20 ms, no drift over 10 min |
+| 16 Library Video section, failure handling, device tests | Not started | Video kept apart from audio: own tab, own folders, own Library section |
+
 ## Open questions
 
 Phase 05 answered the assumptions in `CLAUDE.md`. Still open: why USB string descriptors were null on the first attach, and whether any client can reach `hifi_input`.
