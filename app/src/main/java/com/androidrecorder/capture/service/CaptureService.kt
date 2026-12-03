@@ -19,10 +19,9 @@ import com.androidrecorder.capture.audio.LevelMeter
 import com.androidrecorder.capture.audio.UsbCaptureEngine
 import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
-import com.androidrecorder.capture.audio.WavOutput
-import com.androidrecorder.capture.audio.WavWriter
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
+import java.time.LocalDateTime
 
 /**
  * Owns one capture at a time and keeps it alive with a microphone foreground service.
@@ -109,9 +108,8 @@ class CaptureService : Service() {
         // From here the engine owns the writer: failures must go through stopCapture, never close it.
         requestedDeviceId = deviceId
         this.maxDurationMs = maxDurationMs
-        val paths = targets.map { it.relativePath }
-        CaptureState.update { it.copy(filePaths = paths) }
-        paths.forEach { CaptureLog.line("capture_file", "path" to it, "output" to config.output, "maxDurationMs" to maxDurationMs) }
+        CaptureLog.line("capture_session", "output" to config.output, "partMinutes" to config.partMinutes, "maxDurationMs" to maxDurationMs)
+        onPartOpened(1, targets)
         deviceWatch = runCatching { devices.observe(mainHandler, ::onDevicesChanged) }
             .onFailure { CaptureLog.line("device_watch_failed", "message" to it.message) }
             .getOrNull()
@@ -131,22 +129,22 @@ class CaptureService : Service() {
     /** Creates the session's files and starts the engine. Returns null after cleaning up if anything failed. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig): List<RecordingTarget>? {
-        var targets: List<RecordingTarget> = emptyList()
-        var newWriter: WavWriter? = null
+        var session: CaptureSessionFiles? = null
         try {
-            val files = config.output.files
-            targets = store.createSession(config.sampleRate, files.map { it.suffix })
-            val outputs = targets.zip(files) { target, file -> WavOutput(target.channel, target.relativePath, file.sourceChannel) }
-            val createdWriter = WavWriter(outputs, config.sampleRate, CaptureConfig.CHANNEL_COUNT, config.encoding.fileFormat)
-            newWriter = createdWriter
+            val opened = store.openSession(config, LocalDateTime.now()) { part, targets ->
+                mainHandler.post { onPartOpened(part, targets) }
+            }
+            session = opened
             val newMeter = LevelMeter(CaptureConfig.CHANNEL_COUNT)
-            engine.start(device, config, createdWriter, newMeter)
-            metrics.start(createdWriter, newMeter)
-            return targets
+            engine.start(device, config, opened.writer, newMeter)
+            metrics.start(opened.writer, newMeter)
+            return opened.firstPart
         } catch (e: Exception) {
             // The engine only takes ownership of the writer when start() returns normally.
-            runCatching { newWriter?.close() }
-            store.delete(targets)
+            session?.let {
+                runCatching { it.writer.close() }
+                store.delete(it.firstPart)
+            }
             fail("could not start the capture: ${e.message ?: e.javaClass.simpleName}")
             leaveForeground()
             return null
@@ -165,6 +163,12 @@ class CaptureService : Service() {
             is CaptureEvent.Stopped -> finishCapture()
             else -> Unit
         }
+    }
+
+    private fun onPartOpened(part: Int, targets: List<RecordingTarget>) {
+        val paths = targets.map { it.relativePath }
+        CaptureState.update { it.copy(filePaths = it.filePaths + paths) }
+        paths.forEach { CaptureLog.line("capture_file", "part" to part, "path" to it) }
     }
 
     private fun onDevicesChanged(inputs: List<UsbInputDevice>) {

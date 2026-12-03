@@ -139,8 +139,10 @@ class WavWriterSplitTest {
                 "usbcapture-20261203-120509-48000hz-mic.wav",
                 "usbcapture-20261203-120509-48000hz-inst.wav",
             ),
-            OutputMode.BOTH.files.map { RecordingStore.fileName(session, it.suffix) },
+            OutputMode.BOTH.files.map { RecordingStore.fileName(session, null, it.suffix) },
         )
+        assertEquals("$session-part02-mic.wav", RecordingStore.fileName(session, 2, "mic"))
+        assertEquals("$session-part01.wav", RecordingStore.fileName(session, 1, null))
         assertEquals(listOf(0, 1), OutputMode.SPLIT.files.map { it.sourceChannel })
     }
 }

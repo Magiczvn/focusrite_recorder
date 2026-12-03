@@ -132,6 +132,7 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
             "encoding" to request.encoding,
             "layout" to request.layout,
             "output" to request.output,
+            "partMinutes" to request.partMinutes,
             "seconds" to request.seconds,
             "deviceId" to request.deviceId,
         )
@@ -169,7 +170,7 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
                 clearPending()
                 val request = current.request
                 selection.value = Selection(decision.deviceId, request.sampleRate, request.source, "Autostart: ${request.seconds} s capture")
-                service.value?.startCapture(decision.deviceId, CaptureConfig(request.sampleRate, request.source, request.encoding, request.layout, request.output), request.seconds * 1_000L)
+                service.value?.startCapture(decision.deviceId, CaptureConfig(request.sampleRate, request.source, request.encoding, request.layout, request.output, request.partMinutes), request.seconds * 1_000L)
             }
         }
     }

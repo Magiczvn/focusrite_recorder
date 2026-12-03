@@ -24,14 +24,13 @@ class RecordingTarget(val uri: Uri, val relativePath: String, val channel: FileC
 class RecordingStore(private val resolver: ContentResolver) {
 
     /**
-     * Creates the files of one capture session, named `<session>.wav` for a null suffix and
-     * `<session>-<suffix>.wav` otherwise. Either every file is created or none is left behind.
+     * Creates the files of one part of a capture session (see [fileName]).
+     * Either every file is created or none is left behind.
      */
-    fun createSession(sampleRate: Int, suffixes: List<String?>, now: LocalDateTime = LocalDateTime.now()): List<RecordingTarget> {
-        val session = sessionName(sampleRate, now)
+    fun createPart(session: String, part: Int?, suffixes: List<String?>): List<RecordingTarget> {
         val created = ArrayList<RecordingTarget>(suffixes.size)
         try {
-            for (suffix in suffixes) created += create(fileName(session, suffix))
+            for (suffix in suffixes) created += create(fileName(session, part, suffix))
             return created
         } catch (e: Exception) {
             delete(created)
@@ -78,7 +77,13 @@ class RecordingStore(private val resolver: ContentResolver) {
     companion object {
         fun sessionName(sampleRate: Int, now: LocalDateTime): String = "usbcapture-${now.format(TIMESTAMP)}-${sampleRate}hz"
 
-        fun fileName(session: String, suffix: String?): String = if (suffix == null) "$session.wav" else "$session-$suffix.wav"
+        /** `<session>[-partNN][-<suffix>].wav`; [part] null leaves the part number out. */
+        fun fileName(session: String, part: Int?, suffix: String?): String = buildString {
+            append(session)
+            part?.let { append("-part").append(it.toString().padStart(2, '0')) }
+            suffix?.let { append('-').append(it) }
+            append(".wav")
+        }
 
         private const val WAV_MIME = "audio/x-wav"
         private val RELATIVE_DIR = "${Environment.DIRECTORY_RECORDINGS}/UsbCapture"

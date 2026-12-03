@@ -12,7 +12,8 @@ import com.androidrecorder.capture.audio.SourceChoice
  * `adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10`
  *
  * Optional: `--ei deviceId <id>`, `--es encoding pcm_16|float|pcm_32|pcm_24_packed` (default pcm_16),
- * `--es layout stereo|index` (default stereo), `--es output stereo|split|both` (default stereo).
+ * `--es layout stereo|index` (default stereo), `--es output stereo|split|both` (default stereo),
+ * `--ei partMinutes <1..1440>` (default: rotate only at the WAV size limit).
  *
  * Honoured only in debug builds. The launcher activity is exported, so in a release build any app
  * could otherwise start a recording.
@@ -30,6 +31,7 @@ sealed interface AutostartRequest {
         val encoding: CaptureEncoding = CaptureEncoding.PCM_16,
         val layout: ChannelLayout = ChannelLayout.STEREO,
         val output: OutputMode = OutputMode.STEREO,
+        val partMinutes: Int? = null,
     ) : AutostartRequest
 
     companion object {
@@ -41,6 +43,7 @@ sealed interface AutostartRequest {
         const val EXTRA_ENCODING = "encoding"
         const val EXTRA_LAYOUT = "layout"
         const val EXTRA_OUTPUT = "output"
+        const val EXTRA_PART_MINUTES = "partMinutes"
         const val MAX_SECONDS = 600
 
         /** Absent extras are passed as null. Type mismatches arrive as the getter's default (0 or null). */
@@ -54,6 +57,7 @@ sealed interface AutostartRequest {
             encoding: String? = null,
             layout: String? = null,
             output: String? = null,
+            partMinutes: Int? = null,
         ): AutostartRequest {
             if (!isDebugBuild || !autostart) return None
             if (rate == null || rate !in CaptureConfig.SUPPORTED_RATES) {
@@ -74,7 +78,10 @@ sealed interface AutostartRequest {
                 ?: return Rejected("layout must be one of ${ChannelLayout.entries.map { it.name.lowercase() }}, was \"$layout\"")
             val outputChoice = enumExtra(output, OutputMode.STEREO)
                 ?: return Rejected("output must be one of ${OutputMode.entries.map { it.name.lowercase() }}, was \"$output\"")
-            return Valid(rate, sourceChoice, seconds, deviceId, encodingChoice, layoutChoice, outputChoice)
+            if (partMinutes != null && partMinutes !in CaptureConfig.PART_MINUTES_RANGE) {
+                return Rejected("partMinutes must be an int extra (--ei) in ${CaptureConfig.PART_MINUTES_RANGE}, was $partMinutes")
+            }
+            return Valid(rate, sourceChoice, seconds, deviceId, encodingChoice, layoutChoice, outputChoice, partMinutes)
         }
 
         /** Absent means [default]; an unknown name means null. */

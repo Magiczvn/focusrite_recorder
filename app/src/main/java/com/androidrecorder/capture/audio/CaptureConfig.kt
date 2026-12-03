@@ -47,13 +47,19 @@ data class CaptureConfig(
     val encoding: CaptureEncoding = CaptureEncoding.PCM_16,
     val layout: ChannelLayout = ChannelLayout.STEREO,
     val output: OutputMode = OutputMode.STEREO,
+    /** Start a new set of files every this many minutes; null rotates only at the WAV size limit. */
+    val partMinutes: Int? = null,
 ) {
     init {
         require(sampleRate in SUPPORTED_RATES) { "unsupported sample rate $sampleRate, expected one of $SUPPORTED_RATES" }
+        require(partMinutes == null || partMinutes in PART_MINUTES_RANGE) { "partMinutes must be in $PART_MINUTES_RANGE, was $partMinutes" }
     }
+
+    val partFrames: Long? get() = partMinutes?.let { it * 60L * sampleRate }
 
     companion object {
         const val CHANNEL_COUNT = 2
         val SUPPORTED_RATES = listOf(44_100, 48_000, 96_000, 192_000)
+        val PART_MINUTES_RANGE = 1..24 * 60
     }
 }

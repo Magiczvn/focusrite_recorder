@@ -41,9 +41,11 @@ internal class WavTrack(
     private fun bytesFor(sourceBytes: Int): Int =
         if (output.sourceChannel == null) sourceBytes else sourceBytes / sourceFrameBytes * frameBytes
 
+    fun hasRoom(sourceBytes: Int): Boolean = dataBytes + bytesFor(sourceBytes) <= dataLimit
+
     /** Throws [WavSizeLimitException] if [sourceBytes] of input would take this file past its limit. */
     fun checkRoom(sourceBytes: Int) {
-        if (dataBytes + bytesFor(sourceBytes) > dataLimit) throw WavSizeLimitException(dataLimit, label)
+        if (!hasRoom(sourceBytes)) throw WavSizeLimitException(dataLimit, label)
     }
 
     /** Appends the interleaved [block] (position to limit); does not move the block's position. */

@@ -19,7 +19,8 @@ class AutostartRequestTest {
         encoding: String? = null,
         layout: String? = null,
         output: String? = null,
-    ) = AutostartRequest.parse(isDebugBuild, autostart, rate, source, seconds, deviceId, encoding, layout, output)
+        partMinutes: Int? = null,
+    ) = AutostartRequest.parse(isDebugBuild, autostart, rate, source, seconds, deviceId, encoding, layout, output, partMinutes)
 
     private fun assertRejected(request: AutostartRequest, mention: String) {
         assertTrue("expected Rejected, was $request", request is AutostartRequest.Rejected)
@@ -91,5 +92,13 @@ class AutostartRequestTest {
         assertEquals(OutputMode.SPLIT, (parse(output = "split") as AutostartRequest.Valid).output)
         assertEquals(OutputMode.BOTH, (parse(output = " Both ") as AutostartRequest.Valid).output)
         assertRejected(parse(output = "mono"), "output")
+    }
+
+    @Test
+    fun partMinutesIsOptionalAndBounded() {
+        assertEquals(null, (parse() as AutostartRequest.Valid).partMinutes)
+        assertEquals(1, (parse(partMinutes = 1) as AutostartRequest.Valid).partMinutes)
+        assertRejected(parse(partMinutes = 0), "partMinutes")
+        assertRejected(parse(partMinutes = 24 * 60 + 1), "partMinutes")
     }
 }
