@@ -1,6 +1,7 @@
 package com.androidrecorder.capture
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
@@ -25,10 +27,20 @@ import com.androidrecorder.capture.ui.PermissionState
 import com.androidrecorder.capture.ui.RecorderActions
 import com.androidrecorder.capture.ui.RecorderScreen
 import com.androidrecorder.capture.ui.RecorderViewModel
+import com.androidrecorder.capture.ui.RecordingsActions
+import com.androidrecorder.capture.ui.RecordingsScreen
+import com.androidrecorder.capture.ui.RecordingsViewModel
+import com.androidrecorder.capture.storage.RecordingSession
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DiagnosticsViewModel by viewModels()
     private val recorder: RecorderViewModel by viewModels()
+    private val recordings: RecordingsViewModel by viewModels()
+
+    private val trashLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            recordings.onTrashResult(result.resultCode == RESULT_OK)
+        }
     private var recordAudioBlocked = false
 
     private val permissionLauncher =
@@ -57,6 +69,14 @@ class MainActivity : ComponentActivity() {
             onSelectOutput = recorder::selectOutput,
             onSelectPartMinutes = recorder::selectPartMinutes,
         )
+        val recordingsActions = RecordingsActions(
+            onTogglePlay = recordings::togglePlay,
+            onSeek = recordings::seekTo,
+            onRename = recordings::rename,
+            onShare = ::share,
+            onTrash = ::trash,
+            onDismissMessage = recordings::dismissMessage,
+        )
         setContent {
             MaterialTheme {
                 Surface {
@@ -65,6 +85,10 @@ class MainActivity : ComponentActivity() {
                             val state by recorder.uiState.collectAsState()
                             val meters by recorder.meters.collectAsState()
                             RecorderScreen(state, meters, recorderActions, modifier)
+                        },
+                        recordings = { modifier ->
+                            val state by recordings.uiState.collectAsState()
+                            RecordingsScreen(state, recordingsActions, modifier)
                         },
                         diagnostics = { modifier ->
                             val state by viewModel.uiState.collectAsState()
@@ -131,6 +155,24 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun Intent.intExtraOrNull(name: String): Int? = if (hasExtra(name)) getIntExtra(name, 0) else null
+
+    /** Read access to these files only, for the app the user picks in the system sheet. */
+    private fun share(session: RecordingSession) {
+        val uris = recordings.shareUris(session)
+        if (uris.isEmpty()) return
+        val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "audio/x-wav"
+            if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0]) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            clipData = ClipData.newRawUri(session.title, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, session.title))
+    }
+
+    private fun trash(session: RecordingSession) {
+        val request = recordings.trashRequest(session) ?: return
+        trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+    }
 
     private fun onGrantPermissions() {
         if (recordAudioBlocked) {

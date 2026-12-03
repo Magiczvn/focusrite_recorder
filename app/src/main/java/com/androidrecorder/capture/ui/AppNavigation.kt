@@ -13,12 +13,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
-enum class AppScreen(val label: String) { RECORDER("Recorder"), DIAGNOSTICS("Diagnostics") }
+enum class AppScreen(val label: String) { RECORDER("Recorder"), RECORDINGS("Recordings"), DIAGNOSTICS("Diagnostics") }
 
 /** Bottom navigation between the screens; each screen is passed in with its own state. */
 @Composable
 fun AppNavigation(
     recorder: @Composable (Modifier) -> Unit,
+    recordings: @Composable (Modifier) -> Unit,
     diagnostics: @Composable (Modifier) -> Unit,
 ) {
     var current by rememberSaveable { mutableStateOf(AppScreen.RECORDER) }
@@ -39,6 +40,7 @@ fun AppNavigation(
         val content = Modifier.padding(inner).consumeWindowInsets(inner)
         when (current) {
             AppScreen.RECORDER -> recorder(content)
+            AppScreen.RECORDINGS -> recordings(content)
             AppScreen.DIAGNOSTICS -> diagnostics(content)
         }
     }

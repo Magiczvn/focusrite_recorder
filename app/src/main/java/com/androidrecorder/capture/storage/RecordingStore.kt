@@ -86,7 +86,7 @@ class RecordingStore(private val resolver: ContentResolver) {
         }
 
         private const val WAV_MIME = "audio/x-wav"
-        private val RELATIVE_DIR = "${Environment.DIRECTORY_RECORDINGS}/UsbCapture"
+        internal val RELATIVE_DIR = "${Environment.DIRECTORY_RECORDINGS}/UsbCapture"
         private val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }
 }
