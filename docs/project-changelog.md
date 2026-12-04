@@ -2,6 +2,11 @@
 
 ## 2026-12-04
 
+### Changed (screen and playback output)
+- The screen stays on while the app is on screen (`FLAG_KEEP_SCREEN_ON`): a screen timeout stopped the activity and with it a running video take. Pressing the power button or leaving the app still ends a take (the camera cannot film in the background).
+- Playback can go to Bluetooth: the output choice is now Speaker / Bluetooth / USB interface. Bluetooth pins playback to the connected A2DP or LE Audio device; with none connected it plays on the speaker, never on the system default, because with the Scarlett attached that would be the Scarlett.
+- Verified: build, 170 JVM tests, lint. On the S22: the app window carries `FLAG_KEEP_SCREEN_ON` (`fl=81810180`); with a Bluetooth A2DP device connected, a recording played with "Bluetooth" selected goes to `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP` (`dumpsys media.audio_flinger`). The fallback to the speaker with no Bluetooth device and a full screen-timeout wait on the Video tab were not run.
+
 ### Changed (Milestone 3, phase 15: video takes in sync with the sound)
 - Video takes start with a 3-2-1 countdown (toggle "3s/Off" beside the shutter, saved). The USB capture starts at once and the countdown runs once its audio actually flows; the video file starts at "0". Stop during the countdown cancels the take and keeps no files. The timer counts from the first video frame.
 - The camera video is no longer recorded by CameraX's `Recorder` but by the app's own H.264 encoder behind a CameraX `VideoOutput` (1080p30, 17 Mbps, 1 s keyframes, like before). Every frame keeps its sensor time, so the first frame's capture time is exact; the encoder runs while the Video tab is open so a take starts without encoder start-up.
