@@ -42,6 +42,10 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private var recording: VideoFileRecording? = null
     /** When the take's first video frame was captured (BOOTTIME), for lining up the sound. */
     private var frame0Ns: Long? = null
+    /** The input the take keeps (USB channel, 0-based), read from the settings when its sound starts; null: both. */
+    private var takeChannel: Int? = null
+    /** Whether the take is peak-normalised when it is finished, read with [takeChannel]. */
+    private var takeNormalize = false
     private val finisher = TakeFinisher(application)
     private val adding = MutableStateFlow<Float?>(null)
     private val since = MutableStateFlow<Long?>(null)
@@ -127,7 +131,11 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
         val input = connection.devices.value.firstOrNull()
         if (service == null || input == null) return dispatch(Event.AudioEnded(saved = false, problem = "the audio service or USB input is not ready"))
         // One stereo track, no timed parts: the MP4 gets that track; the Record tab's split settings do not apply.
-        val config = settingsStore.load().toCaptureConfig().copy(output = OutputMode.STEREO, partMinutes = null)
+        // The chosen input is picked from it when the take is finished, for the MP4 and the WAV alike.
+        val settings = settingsStore.load()
+        takeChannel = settings.input.channel
+        takeNormalize = settings.normalize
+        val config = settings.toCaptureConfig().copy(output = OutputMode.STEREO, partMinutes = null)
         service.startCapture(input.id, config, take = name)
         // startCapture is synchronous up to the engine start: a status that is not this take's means it never began.
         val status = CaptureState.status.value
@@ -181,10 +189,12 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
             return showReport(ended, null)
         }
         val lead = audioLeadFrames(CaptureState.status.value.takeIf { it.take == name }, frame0Ns)
+        val channel = takeChannel
+        val normalize = takeNormalize
         adding.value = 0f
         viewModelScope.launch {
             try {
-                val result = finisher.finish(name, withSound = ended.audioSaved == true, audioLeadFrames = lead) { progress ->
+                val result = finisher.finish(name, withSound = ended.audioSaved == true, audioLeadFrames = lead, channel = channel, normalize = normalize) { progress ->
                     // Called per video frame, thousands of times a second: publish whole percents only.
                     val percent = (progress * 100).toInt() / 100f
                     if (percent != adding.value) adding.value = percent

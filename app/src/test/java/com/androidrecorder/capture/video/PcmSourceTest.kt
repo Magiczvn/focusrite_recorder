@@ -83,4 +83,31 @@ class PcmSourceTest {
         val source = PcmSource(listOf(part(wav(1)), part(wav(1, rate = 44_100))))
         readAll(source)
     }
+
+    @Test
+    fun oneChannelReadsAsMonoAcrossParts() {
+        // Interleaved samples count 0,1,2,...: channel 2 is the odd ones.
+        val source = PcmSource(listOf(part(wav(3)), part(wav(2, first = 6))), onlyChannel = 1)
+        assertEquals(1, source.channels)
+        assertEquals(2, source.frameBytes)
+        assertArrayEquals(shortArrayOf(1, 3, 5, 7, 9), readAll(source, chunk = 6))
+    }
+
+    @Test
+    fun oneChannelSkipCountsMonoFrames() {
+        val source = PcmSource(listOf(part(wav(5))), onlyChannel = 0)
+        assertEquals(3, source.skipFrames(3))
+        assertArrayEquals(shortArrayOf(6, 8), readAll(source))
+    }
+
+    @Test(expected = IOException::class)
+    fun aChannelOutsideTheTakeIsRefused() {
+        PcmSource(listOf(part(wav(2))), onlyChannel = 2)
+    }
+
+    @Test
+    fun theGainScalesEverySampleRead() {
+        val source = PcmSource(listOf(part(wav(2))), onlyChannel = 1, gain = 2.0)
+        assertArrayEquals(shortArrayOf(2, 6), readAll(source, chunk = 2))
+    }
 }

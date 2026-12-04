@@ -25,13 +25,16 @@ data class OutputFile(val suffix: String?, val sourceChannel: Int?)
 
 /**
  * Which files a capture writes. The capture itself is always stereo; SPLIT writes each Scarlett
- * input as its own mono file, BOTH adds those to the stereo file. On the Scarlett Solo 4th Gen
- * USB channel 1 is Input 1 (instrument/line jack) and channel 2 is Input 2 (XLR mic).
+ * input as its own mono file, BOTH adds those to the stereo file, INST and MIC write one input
+ * alone. On the Scarlett Solo 4th Gen USB channel 1 is Input 1 (instrument/line jack) and
+ * channel 2 is Input 2 (XLR mic).
  */
 enum class OutputMode(val files: List<OutputFile>) {
     STEREO(listOf(STEREO_FILE)),
     SPLIT(listOf(INST_FILE, MIC_FILE)),
     BOTH(listOf(STEREO_FILE, INST_FILE, MIC_FILE)),
+    INST(listOf(INST_FILE)),
+    MIC(listOf(MIC_FILE)),
 }
 
 private val STEREO_FILE = OutputFile(suffix = null, sourceChannel = null)

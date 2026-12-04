@@ -10,11 +10,16 @@ import com.androidrecorder.capture.service.CapturePhase
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.CaptureStatus
 import com.androidrecorder.capture.service.StopCause
+import com.androidrecorder.capture.storage.AudioTakeShaper
+import com.androidrecorder.capture.storage.RecordingName
 import com.androidrecorder.capture.storage.RecordingRepository
 import com.androidrecorder.capture.storage.TakeFolder
+import com.androidrecorder.capture.storage.TakeName
+import com.androidrecorder.capture.storage.TakeWavRewriter
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +40,9 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private val meterState = MutableStateFlow(MeterState())
     private val repository = RecordingRepository(application.contentResolver)
     private val naming = MutableStateFlow<String?>(null)
+    private val shaper = AudioTakeShaper(TakeWavRewriter(application.contentResolver))
+    /** The last take's mono and normalise step; a rename waits for it, since it replaces the take's files. */
+    private var shapeStep: Job? = null
     /** Set when the user taps Stop here, so only takes stopped from this screen ask for a name. */
     private var nameOnFinish = false
 
@@ -112,6 +120,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         if (title.isEmpty() || title == current) return notices.show("Saved as $current.")
         viewModelScope.launch {
             try {
+                shapeStep?.join()
                 withContext(Dispatchers.IO) {
                     val session = repository.load().firstOrNull { it.title == current } ?: throw IOException("the recording was not found")
                     repository.rename(session, title)
@@ -137,6 +146,12 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         nameOnFinish = false
         // The Video tab reports its own takes.
         if (status.take?.folder == TakeFolder.VIDEO) return
+        // Split and Both takes already have one file per input; only a stereo-only take is made mono.
+        val tracks = status.filePaths.map { RecordingName.parse(it.substringAfterLast('/')).track }
+        val normalize = settings.value.normalize
+        if (status.fileIsFinal && status.take != null && tracks.isNotEmpty()) {
+            shapeStep = viewModelScope.launch { shapeTake(status.take, tracks, normalize) }
+        }
         when (val outcome = TakeEnd.of(status, stoppedHere)) {
             is TakeEnd.AskName -> naming.value = outcome.title
             is TakeEnd.Saved -> notices.show("Saved ${outcome.files} ${if (outcome.files == 1) "file" else "files"} in Recordings/UsbCapture.")
@@ -144,9 +159,26 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Mono when one input of a stereo-only take was empty, and peak normalisation when it is on (see [AudioTakeShaper]). */
+    private suspend fun shapeTake(take: TakeName, tracks: List<String?>, normalize: Boolean) {
+        val outcome = try {
+            withContext(Dispatchers.IO) { shaper.shape(take, tracks, normalize) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CaptureLog.line("take_shape_failed", "take" to take.session, "cause" to e.javaClass.simpleName, "detail" to e.message)
+            AudioTakeShaper.Outcome(null, emptyList(), failed = true)
+        }
+        takeShapeNotice(outcome)?.let { (text, isError) -> notices.show(text, isError = isError) }
+    }
+
     fun clearClip(channel: Int) = meterState.update { it.clearClip(channel) }
 
+    fun selectInput(input: InputChoice) = changeSettings { it.copy(input = input) }
+
     fun selectOutput(output: OutputMode) = changeSettings { it.copy(output = output) }
+
+    fun selectNormalize(normalize: Boolean) = changeSettings { it.copy(normalize = normalize) }
 
     fun selectPartMinutes(minutes: Int?) = changeSettings { it.copy(partMinutes = minutes) }
 

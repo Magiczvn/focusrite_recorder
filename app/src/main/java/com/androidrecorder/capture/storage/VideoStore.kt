@@ -43,10 +43,10 @@ object VideoStore {
     }
 
     /**
-     * The take's WAV parts in order, from [TakeFolder.VIDEO]. Video takes always record one stereo
-     * track; parts only appear at the WAV size limit.
+     * The take's WAV parts of [track] (null: the stereo file; "inst", "mic") in part order, from the take's
+     * folder. Video takes always record one stereo track; their parts only appear at the WAV size limit.
      */
-    fun takeWavs(resolver: ContentResolver, take: TakeName): List<Uri> {
+    fun takeWavs(resolver: ContentResolver, take: TakeName, track: String? = null): List<Uri> {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME)
         val selection = "${MediaStore.Audio.Media.RELATIVE_PATH} = ? AND ${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ?"
@@ -55,7 +55,7 @@ object VideoStore {
         resolver.query(collection, columns, selection, args, null)?.use { cursor ->
             while (cursor.moveToNext()) {
                 val name = RecordingName.parse(cursor.getString(1))
-                if (name.session == take.session && name.track == null) {
+                if (name.session == take.session && name.track == track) {
                     found += name to ContentUris.withAppendedId(collection, cursor.getLong(0))
                 }
             }

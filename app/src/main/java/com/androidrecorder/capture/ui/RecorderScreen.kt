@@ -13,14 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,16 +34,20 @@ class RecorderActions(
     val onRecord: () -> Unit,
     val onStop: () -> Unit,
     val onClearClip: (Int) -> Unit,
+    val onSelectInput: (InputChoice) -> Unit,
     val onSelectOutput: (OutputMode) -> Unit,
     val onSelectPartMinutes: (Int?) -> Unit,
+    val onSelectNormalize: (Boolean) -> Unit,
     val onNameTake: (String) -> Unit,
     val onKeepTakeName: () -> Unit,
 )
 
-private val CHANNEL_LABELS = listOf("Input 1 · Inst", "Input 2 · Mic")
+private val CHANNEL_LABELS = listOf("Inst", "Mic")
 
 @Composable
 fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: RecorderActions, modifier: Modifier = Modifier) {
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    if (showSettings) return SettingsScreen(state, actions, onClose = { showSettings = false }, modifier = modifier)
     val stopping = state.status.isActive && !state.isRecording
     Column(
         modifier = modifier
@@ -52,19 +57,26 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: Recorder
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        InputHeader(state)
+        InputHeader(state, onOpenSettings = { showSettings = true })
         PermissionSection(state.permissions, actions.onGrantPermissions)
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(formatElapsed(state.elapsedMs), style = MaterialTheme.typography.displayLarge)
             Text(formatLine(state), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Panel {
-            meters.channels.forEachIndexed { i, meter ->
-                LevelMeterBar(CHANNEL_LABELS.getOrElse(i) { "Input ${i + 1}" }, meter, onClearClip = { actions.onClearClip(i) })
+            val shown = state.settings.input.channel?.let(::listOf) ?: meters.channels.indices.toList()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                shown.forEach { i ->
+                    GainHaloMeter(
+                        label = CHANNEL_LABELS.getOrElse(i) { "Input ${i + 1}" },
+                        meter = meters.channels[i],
+                        onClearClip = { actions.onClearClip(i) },
+                        diameter = if (shown.size == 1) 200.dp else 140.dp,
+                    )
+                }
             }
-            MeterScale()
             Text(
-                "Aim for peaks in the tinted band (−12 to −6 dB). Tap a meter to reset its clip lamp.",
+                "Aim for peaks in the tinted band (−12 to −6 dB). Tap a meter to reset its clip ring.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -78,7 +90,6 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: Recorder
             )
         }
         state.messages.forEach { Banner(it.text, it.isError) }
-        SettingsPanel(state, actions)
     }
 }
 
@@ -98,7 +109,7 @@ fun TakeNameDialog(pendingName: String?, actions: RecorderActions) {
 }
 
 @Composable
-private fun InputHeader(state: RecorderUiState) {
+private fun InputHeader(state: RecorderUiState, onOpenSettings: () -> Unit) {
     val connected = state.input != null
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
@@ -116,52 +127,8 @@ private fun InputHeader(state: RecorderUiState) {
             )
         }
         RecordingLamp(recording = state.isRecording, ready = state.canRecord)
+        IconButton(onClick = onOpenSettings) { Icon(AppIcons.Settings, contentDescription = "Settings") }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsPanel(state: RecorderUiState, actions: RecorderActions) {
-    Panel {
-        SectionTitle("Files")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            OUTPUT_CHOICES.forEachIndexed { i, (mode, label) ->
-                SegmentedButton(
-                    selected = state.settings.output == mode,
-                    onClick = { actions.onSelectOutput(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(i, OUTPUT_CHOICES.size),
-                    enabled = state.canChangeSettings,
-                    colors = studioSegmentColors(),
-                    icon = {},
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
-        Caption(OUTPUT_DETAILS.getValue(state.settings.output))
-        SectionTitle("New file every")
-        val parts = listOf<Int?>(null) + RecorderSettings.PART_CHOICES
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            parts.forEachIndexed { i, minutes ->
-                SegmentedButton(
-                    selected = state.settings.partMinutes == minutes,
-                    onClick = { actions.onSelectPartMinutes(minutes) },
-                    shape = SegmentedButtonDefaults.itemShape(i, parts.size),
-                    enabled = state.canChangeSettings,
-                    colors = studioSegmentColors(),
-                    icon = {},
-                    label = { Text(minutes?.let(::formatPartLength) ?: "Off", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
-        Caption(state.settings.partMinutes?.let { "A new set of files starts every $it minutes." } ?: "One set of files per take.")
-    }
-}
-
-private fun formatPartLength(minutes: Int): String = if (minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
-
-@Composable
-private fun Caption(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The source the platform accepted for this take; before a take, the one that will be requested. */
@@ -169,14 +136,6 @@ private fun formatLine(state: RecorderUiState): String {
     val source = state.status.started?.sourceUsed?.let(::sourceLabel) ?: "Unprocessed (requested)"
     return "48 kHz  ·  16-bit WAV  ·  $source"
 }
-
-private val OUTPUT_CHOICES = listOf(OutputMode.STEREO to "Stereo", OutputMode.SPLIT to "Inst + Mic", OutputMode.BOTH to "Both")
-
-private val OUTPUT_DETAILS = mapOf(
-    OutputMode.STEREO to "One stereo WAV: input 1 left, input 2 right.",
-    OutputMode.SPLIT to "One mono WAV per input.",
-    OutputMode.BOTH to "A stereo WAV plus one mono WAV per input.",
-)
 
 internal fun formatElapsed(ms: Long): String {
     val totalSeconds = ms / 1000

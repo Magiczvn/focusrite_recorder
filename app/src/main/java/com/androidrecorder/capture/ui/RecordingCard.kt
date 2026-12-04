@@ -119,7 +119,9 @@ internal fun ActionIcon(icon: ImageVector, label: String, enabled: Boolean, tint
 
 @Composable
 private fun FileRow(file: RecordingFile, track: String?, numbered: Boolean, playback: PlaybackState, enabled: Boolean, actions: RecordingsActions) {
-    val label = listOfNotNull(TRACK_LABELS[track], file.name.part?.takeIf { numbered }?.let { "Part $it" }).joinToString("  ·  ")
+    // A take's main file is stereo as recorded, but mono once an empty input was dropped.
+    val trackLabel = if (track == null && file.info?.channels == 1) "Mono" else TRACK_LABELS[track]
+    val label = listOfNotNull(trackLabel, file.name.part?.takeIf { numbered }?.let { "Part $it" }).joinToString("  ·  ")
     PlaybackRow(file.id, label, file.info?.durationMs ?: 0, playback, enabled, onToggle = { actions.onTogglePlay(file) }, onSeek = actions.onSeek)
 }
 

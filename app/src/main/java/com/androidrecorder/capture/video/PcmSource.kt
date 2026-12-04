@@ -1,5 +1,6 @@
 package com.androidrecorder.capture.video
 
+import com.androidrecorder.capture.audio.PeakNormalizer
 import com.androidrecorder.capture.audio.SampleFormat
 import com.androidrecorder.capture.audio.WavHeaderReader
 import com.androidrecorder.capture.audio.WavInfo
@@ -14,9 +15,14 @@ class WavPart(val size: Long, val open: () -> InputStream)
 /**
  * The PCM16 frames of a take's WAV parts as one continuous stream. Every part must be 16-bit PCM with
  * the same rate and channel count. Reads the data the file actually holds, so a part whose header was
- * not finalised (killed process) still counts up to its last whole frame.
+ * not finalised (killed process) still counts up to its last whole frame. With [onlyChannel] the stream
+ * is that channel alone, as mono ([channels] is 1). With [gain] (linear) every sample is scaled, rounded and clamped.
  */
-class PcmSource(private val parts: List<WavPart>) : Closeable {
+class PcmSource(
+    private val parts: List<WavPart>,
+    private val onlyChannel: Int? = null,
+    private val gain: Double? = null,
+) : Closeable {
     private var index = -1
     private var stream: InputStream? = null
     private var pending: ByteArray = ByteArray(0)
@@ -25,18 +31,51 @@ class PcmSource(private val parts: List<WavPart>) : Closeable {
 
     var sampleRate = 0
         private set
-    var channels = 0
-        private set
+    /** Channels in the files. */
+    private var fileChannels = 0
+    private val fileFrameBytes: Int get() = fileChannels * BYTES_PER_SAMPLE
+    private var interleaved = ByteArray(0)
+
+    /** Channels this source delivers: the files' count, or 1 with [onlyChannel]. */
+    val channels: Int get() = if (onlyChannel == null) fileChannels else 1
     val frameBytes: Int get() = channels * BYTES_PER_SAMPLE
 
     init {
         require(parts.isNotEmpty()) { "a take needs at least one WAV part" }
         if (!nextPart()) throw IOException("the take's WAV holds no audio")
+        if (onlyChannel != null && onlyChannel !in 0 until fileChannels) {
+            close()
+            throw IOException("channel ${onlyChannel + 1} is not in a $fileChannels-channel take")
+        }
     }
 
     /** Fills [dst] from its position with whole frames; returns the bytes read, or -1 at the end of the take. */
     fun read(dst: ByteArray, offset: Int = 0, length: Int = dst.size - offset): Int {
-        val wanted = length - length % frameBytes
+        val count = readChannels(dst, offset, length)
+        if (count > 0) gain?.let { PeakNormalizer.apply(dst, offset, count, it) }
+        return count
+    }
+
+    private fun readChannels(dst: ByteArray, offset: Int, length: Int): Int {
+        val channel = onlyChannel ?: return readFrames(dst, offset, length)
+        val frames = length / BYTES_PER_SAMPLE
+        require(frames > 0) { "room for at least one frame is needed" }
+        if (interleaved.size < frames * fileFrameBytes) interleaved = ByteArray(frames * fileFrameBytes)
+        val count = readFrames(interleaved, 0, frames * fileFrameBytes)
+        if (count < 0) return -1
+        val got = count / fileFrameBytes
+        var from = channel * BYTES_PER_SAMPLE
+        for (i in 0 until got) {
+            dst[offset + 2 * i] = interleaved[from]
+            dst[offset + 2 * i + 1] = interleaved[from + 1]
+            from += fileFrameBytes
+        }
+        return got * BYTES_PER_SAMPLE
+    }
+
+    /** Whole frames as stored in the files. */
+    private fun readFrames(dst: ByteArray, offset: Int, length: Int): Int {
+        val wanted = length - length % fileFrameBytes
         require(wanted > 0) { "room for at least one frame is needed" }
         var filled = 0
         while (filled < wanted) {
@@ -115,9 +154,9 @@ class PcmSource(private val parts: List<WavPart>) : Closeable {
         }
         if (at == 0) {
             sampleRate = info.sampleRate
-            channels = info.channels
-        } else if (info.sampleRate != sampleRate || info.channels != channels) {
-            throw IOException("part ${at + 1} is ${info.sampleRate} Hz x ${info.channels}, the take is $sampleRate Hz x $channels")
+            fileChannels = info.channels
+        } else if (info.sampleRate != sampleRate || info.channels != fileChannels) {
+            throw IOException("part ${at + 1} is ${info.sampleRate} Hz x ${info.channels}, the take is $sampleRate Hz x $fileChannels")
         }
     }
 

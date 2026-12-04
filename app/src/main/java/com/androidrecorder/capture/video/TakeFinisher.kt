@@ -3,8 +3,9 @@ package com.androidrecorder.capture.video
 import android.content.Context
 import android.net.Uri
 import com.androidrecorder.capture.audio.CaptureLog
+import com.androidrecorder.capture.audio.PeakNormalizer
 import com.androidrecorder.capture.storage.TakeName
-import com.androidrecorder.capture.storage.TakeWavAligner
+import com.androidrecorder.capture.storage.TakeWavRewriter
 import com.androidrecorder.capture.storage.VideoStore
 import java.io.File
 import java.io.IOException
@@ -18,7 +19,8 @@ import kotlinx.coroutines.withContext
 /**
  * Turns a finished take into its published MP4: the camera's silent video plus the take's WAV as AAC.
  * If the sound cannot be added the video is published alone and the reason returned; the WAV is never
- * touched. The camera file is deleted only once an MP4 is published, so a failure leaves it for a retry.
+ * touched. When one of the take's two inputs was empty, the sound (MP4 and WAV) is the live input alone,
+ * as mono, so it plays in both ears. The camera file is deleted only once an MP4 is published, so a failure leaves it for a retry.
  */
 class TakeFinisher(private val context: Context) {
     sealed interface Result {
@@ -27,26 +29,51 @@ class TakeFinisher(private val context: Context) {
         /**
          * [synced]: the sound was placed by the clocks; false means it starts with the picture, unmeasured.
          * [wavAligned]: the WAV now starts with the MP4 (false: it was kept as recorded).
+         * [monoChannel]: the sound is this channel (0-based) alone (chosen, or the other input was empty); null: stereo.
+         * [gainDb]: the peak normalisation applied to the MP4's sound and the WAV; null: as recorded.
          */
-        data class WithSound(override val uri: Uri, val synced: Boolean, val wavAligned: Boolean = synced) : Result
+        data class WithSound(
+            override val uri: Uri,
+            val synced: Boolean,
+            val wavAligned: Boolean = synced,
+            val monoChannel: Int? = null,
+            val gainDb: Double? = null,
+        ) : Result
         data class VideoOnly(override val uri: Uri, val reason: String) : Result
         data class Failed(val reason: String) : Result {
             override val uri: Uri? = null
         }
     }
 
-    /** [audioLeadFrames] from [TakeTimeline]; null when the clocks could not place the sound. */
-    suspend fun finish(take: TakeName, withSound: Boolean, audioLeadFrames: Long?, onProgress: (Float) -> Unit): Result =
+    /**
+     * [audioLeadFrames] from [TakeTimeline]; null when the clocks could not place the sound. [channel]: the
+     * input the user chose (0-based), kept alone; null keeps both unless one of them turns out empty.
+     * [normalize]: raise the take's peak to [PeakNormalizer.TARGET_PEAK_DBFS].
+     */
+    suspend fun finish(
+        take: TakeName,
+        withSound: Boolean,
+        audioLeadFrames: Long?,
+        channel: Int?,
+        normalize: Boolean,
+        onProgress: (Float) -> Unit,
+    ): Result =
         withContext(Dispatchers.Default) {
             val video = VideoStore.cameraFile(context, take)
             if (!video.exists() || video.length() == 0L) return@withContext Result.Failed("the camera file is missing")
             val soundProblem = if (withSound) {
                 runCatching {
-                    val uri = publish(take, video, sound(take), audioLeadFrames ?: 0, onProgress)
-                    // The WAV follows the MP4's start; if that fails it stays as recorded.
-                    val aligned = audioLeadFrames != null &&
-                        runCatching { TakeWavAligner(context.contentResolver).align(take, audioLeadFrames) }.getOrDefault(false)
-                    return@withContext Result.WithSound(uri, synced = audioLeadFrames != null, wavAligned = aligned)
+                    val rewriter = TakeWavRewriter(context.contentResolver)
+                    // A failed scan only costs the mono conversion and the normalisation: the take stays as recorded.
+                    val levels = if (channel == null || normalize) runCatching { rewriter.scan(take) }.getOrNull() else null
+                    val live = channel ?: levels?.liveChannel()
+                    val gainDb = if (normalize) levels?.let { PeakNormalizer.gainDb(it.peakDbfs(live)) } else null
+                    val gain = gainDb?.let(PeakNormalizer::linear)
+                    val uri = publish(take, video, sound(take, live, gain), audioLeadFrames ?: 0, onProgress)
+                    // The WAV follows the MP4's start, channels and gain; if that fails it stays as recorded.
+                    val rewritten = runCatching { rewriter.align(take, audioLeadFrames ?: 0, live, gain) }.getOrDefault(false)
+                    val synced = audioLeadFrames != null
+                    return@withContext Result.WithSound(uri, synced, wavAligned = synced && rewritten, monoChannel = live, gainDb = gainDb)
                 }
                     .exceptionOrNull()
                     ?.also { if (it is CancellationException) throw it }
@@ -66,14 +93,14 @@ class TakeFinisher(private val context: Context) {
             }
         }
 
-    private fun sound(take: TakeName): PcmSource {
+    private fun sound(take: TakeName, onlyChannel: Int?, gain: Double?): PcmSource {
         val resolver = context.contentResolver
         val uris = VideoStore.takeWavs(resolver, take)
         if (uris.isEmpty()) throw IOException("the take's WAV was not found")
         return PcmSource(uris.map { uri ->
             val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: throw IOException("cannot open $uri")
             WavPart(size) { resolver.openInputStream(uri)?.buffered() ?: throw IOException("cannot open $uri") }
-        })
+        }, onlyChannel, gain)
     }
 
     private suspend fun publish(take: TakeName, video: File, audio: PcmSource?, audioLeadFrames: Long, onProgress: (Float) -> Unit): Uri {

@@ -83,7 +83,7 @@ class RecorderUiStateTest {
 
     @Test
     fun settingsMapToTheFixedRecorderFormat() {
-        val config = RecorderSettings(OutputMode.SPLIT, 60).toCaptureConfig()
+        val config = RecorderSettings(output = OutputMode.SPLIT, partMinutes = 60).toCaptureConfig()
         assertEquals(48_000, config.sampleRate)
         assertEquals(SourceChoice.AUTO, config.source)
         assertEquals(OutputMode.SPLIT, config.output)
@@ -91,9 +91,24 @@ class RecorderUiStateTest {
     }
 
     @Test
+    fun oneInputOverridesTheFileLayout() {
+        assertEquals(OutputMode.MIC, RecorderSettings(InputChoice.MIC, OutputMode.BOTH).toCaptureConfig().output)
+        assertEquals(OutputMode.INST, RecorderSettings(InputChoice.INST, OutputMode.SPLIT).toCaptureConfig().output)
+        assertEquals(OutputMode.STEREO, RecorderSettings(InputChoice.BOTH, OutputMode.STEREO).toCaptureConfig().output)
+    }
+
+    @Test
     fun storedSettingsDecodeAndFallBackToDefaults() {
-        assertEquals(RecorderSettings(OutputMode.BOTH, 120), RecorderSettings.decode("BOTH", 120))
-        assertEquals(RecorderSettings(), RecorderSettings.decode(null, 0))
-        assertEquals(RecorderSettings(), RecorderSettings.decode("MONO", 45))
+        assertEquals(RecorderSettings(InputChoice.MIC, OutputMode.BOTH, 120), RecorderSettings.decode("MIC", "BOTH", 120))
+        assertEquals(RecorderSettings(), RecorderSettings.decode(null, null, 0))
+        assertEquals(RecorderSettings(normalize = true), RecorderSettings.decode(null, null, 0, normalize = true))
+        assertEquals(RecorderSettings(), RecorderSettings.decode("LEFT", "MONO", 45))
+        // A one-input mode is never a stored layout: it comes from the input choice.
+        assertEquals(RecorderSettings(), RecorderSettings.decode(null, "MIC", 0))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aOneInputModeIsNotALayout() {
+        RecorderSettings(output = OutputMode.INST)
     }
 }

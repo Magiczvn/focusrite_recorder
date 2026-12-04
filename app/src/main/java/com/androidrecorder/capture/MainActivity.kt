@@ -76,8 +76,10 @@ class MainActivity : ComponentActivity() {
             onRecord = recorder::record,
             onStop = recorder::stop,
             onClearClip = recorder::clearClip,
+            onSelectInput = recorder::selectInput,
             onSelectOutput = recorder::selectOutput,
             onSelectPartMinutes = recorder::selectPartMinutes,
+            onSelectNormalize = recorder::selectNormalize,
             onNameTake = recorder::nameTake,
             onKeepTakeName = recorder::keepTakeName,
         )
