@@ -1,6 +1,15 @@
 # Project Changelog
 
 ## 2026-12-04
+### Added (meters before recording)
+- The Record tab's halo meters now move before a take starts, so the Scarlett's gain can be set without a throwaway take.
+- `audio/InputMonitor` opens the same `AudioRecord` a take would (`CaptureRecordFactory`, 48 kHz PCM_16, source AUTO, the USB input as preferred device) and feeds a `LevelMeter`; no file is written.
+- Blocks that arrive after the platform routes away from the USB device are not metered.
+- `ui/LiveMeter` ticks its levels into `MeterState` every 100 ms.
+- The meter runs only while the Record screen (or its Settings) is shown with the app started, `RECORD_AUDIO` is granted, a USB input is attached and nothing records.
+- Tapping Record releases it before the capture opens. It restarts after the take, stops on leaving the tab or backgrounding the app, and the clip latch is kept across the switch.
+- While it runs, the microphone privacy indicator is on.
+- Verified on the S22: idle Mic meter read -54.5 dBFS room noise ("Low: raise the gain"). Logs show `monitor_started`, then `monitor_stopped` before `recorder_start`, `monitor_started` again after `capture_stopped`, and stop/start on leaving and returning to the tab and on Home. The take recorded normally (0 dropped blocks). Build, 200 JVM tests, lint.
 ### Added (Normalize: raise quiet takes after Stop)
 - Settings > Loudness: Raw (default) or Normalize. With Normalize, after a take stops its files are rewritten with one gain that brings the loudest sample to -1 dBFS, so nothing clips. The gain is shared across a track's parts and channels, so the Inst/Mic balance in a stereo file is kept; split files (inst, mic) get one gain each. It is capped at +30 dB and skipped when the peak is below -50 dBFS (room noise only: the XLR mic in a quiet room peaked at -54.6 dBFS) or the boost would be under 0.5 dB (`audio/PeakNormalizer`). The original is replaced the same way as the mono conversion (pending copy, delete, publish).
 - Record tab: mono and normalisation happen in the same single rewrite per file (`storage/AudioTakeShaper`); the toast names the gain ("Normalized +22.7 dB"). Video tab: the MP4's AAC and the take's WAV get the same gain (`PcmSource(gain)`, `TakeWavRewriter.align(gain)`), and the toast says "normalized +N dB". Measured motivation: the voice take 261204-131556 peaked at -23.7 dBFS.
