@@ -3,6 +3,7 @@ package com.androidrecorder.capture
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -100,6 +101,9 @@ class MainActivity : ComponentActivity() {
             onSeek = videoLibrary::seekTo,
             onTrash = { take -> launchTrash(videoLibrary.trashRequest(take, video.addingSound.value != null), videoTrashLauncher) },
         )
+        // A screen timeout would stop the activity, and with it a video take (the camera cannot run in the
+        // background). The flag only holds while this window is visible, so it ends when the app leaves the screen.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             AppTheme {
