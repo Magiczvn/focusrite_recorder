@@ -1,6 +1,18 @@
 # Project Changelog
 
 ## 2026-12-04
+### Changed (Record tab without hint lines or panel)
+- The rings are no longer on a panel and are drawn 10% larger (`RECORD_HALO_SCALE = 1.1`: ring width, spacing, the gap to the button and the labels; the 77/55 dp button keeps its size). The Video tab stays 20% smaller than the Record tab (halo 0.88, button 0.8).
+- The per-input gain hint lines ("Mic · −40.0 dB · Low: raise the gain") and the "Aim for peaks in the tinted band…" caption are gone from the Record tab, at the user's request; the panel holds only the rings around the button. The held level stays on each ring, and the hint (including Quiet) is still read out in the rings' content description. Verified on the S22; build, 200 JVM tests, lint.
+### Added (level rings on the Video tab)
+- The Video tab draws the Record tab's rings around its shutter at 80% size (button, ring width, spacing and labels all scaled), on a dark disc so they read over the picture. Same input choice, colours, hold, clip latch and tap-to-reset; no hint lines over the picture.
+- The idle meter runs on the Video tab too. Screens register by key (`setScreenVisible("record"|"video", …)`), and a screen counts as gone only 500 ms after it leaves, so switching between Record and Video keeps the input open instead of closing and reopening it.
+- A video take releases the idle meter's input before its capture starts (`RecorderViewModel.releaseInput`), the same one-record-at-a-time rule as an audio take; a refused start leaves the meter running.
+- Verified: build, 200 JVM tests, lint. On the S22: rings move on the Video tab before a take; take `261204-202515` logged `monitor_stopped` before `video_take_start`, routed to the Scarlett, 0 dropped blocks, rings kept moving during the take, `monitor_started` again after `capture_stopped`, MP4 muxed with sound. Record → Video → Record → Video gave one `monitor_started`; leaving for Library stopped it.
+### Changed (ring and button sizes, gradient segments)
+- Record button: a 77 dp disc that turns into a 55 dp stop square (was 80/60). Rings are 24 dp wide (was 30); spacing stays 15 dp. Sizes set by the user.
+- Lit segments follow the record button's gradient along the arc (`MoltenStops`: gold at -60 dBFS, ember at -30, red at 0) instead of gold to -6, ember to -2 and red above. Red now starts well below the clip point, so a clip is shown by the red outline and "CLIP" label only. The unlit target band stays gold at 50%.
+- Verified: build, 200 JVM tests, lint; on the S22 the new sizes and the gold-to-orange Mic ring at about -38 dBFS.
 ### Changed (UI/UX review fixes, `plans/reports/ui-ux-review-261204-1951-app-ui-ux-review.md`)
 - Gain hint: a held peak at or below -45 dBFS now reads "Quiet: play or sing to set the gain" instead of "Low: raise the gain". The idle Scarlett mic held -48 to -55 dBFS with nobody playing, which used to ask for more gain on room noise (`MeterState.QUIET_DB`).
 - Each hint line now carries the held level ("Mic · −37.8 dB · Low: raise the gain"), so the number is readable without the rotated ring labels. dB text uses a real minus sign.
