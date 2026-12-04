@@ -30,10 +30,10 @@ Film video in Magicz Recorder with the sound taken from the Scarlett Solo throug
 | 12 | CameraX setup, permission, Video tab with preview | Complete (2026-12-03) | [phase-12](phase-12-camerax-setup-and-preview.md) |
 | 13 | Video-only recording started with the audio capture | Complete (2026-12-03) | [phase-13](phase-13-video-recording-with-audio-capture.md) |
 | 14 | Mux: WAV to AAC and remux into the final MP4 | Complete (2026-12-03) | [phase-14](phase-14-aac-encode-and-mux.md) |
-| 15 | A/V sync: measure and correct the offset | Not started | [phase-15](phase-15-av-sync.md) |
+| 15 | A/V sync: 3-2-1 countdown, timestamp alignment, measurement | Planned 2026-12-04 (spike first) | [phase-15](phase-15-av-sync.md) |
 | 16 | Library Video section, failure handling, device tests | Not started | [phase-16](phase-16-library-and-hardening.md) |
 
-Sequential. Phase 15 can change Phase 14's mux offset only, not the pipeline, unless the measured drift is not constant (then reopen the Camera2 alternative).
+Sequential. Phase 15 (redesigned 2026-12-04 with the user's countdown idea) cuts the MP4 at a keyframe near the end of the countdown and the sound and WAV at the matching sample; its spike decides whether CameraX exposes enough timing, otherwise a clap-measured constant or a Camera2 pipeline (new plan).
 
 ## Key dependencies and risks
 
