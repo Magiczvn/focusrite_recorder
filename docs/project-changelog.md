@@ -1,6 +1,9 @@
 # Project Changelog
 
 ## 2026-12-04
+### Added (Library: Trash)
+- Library has a third section, Trash: the app's takes in the system trash (`MediaStore.createTrashRequest` keeps them 30 days as hidden `.trashed-<expiry>-<name>` files; Samsung's Gallery and My Files recycle bins do not show them). Files are grouped per take (an audio take's parts and tracks, a video take's MP4 and WAV) with kind, file count, size and days left; Restore (`createTrashRequest(false)`), Delete and Empty trash (`createDeleteRequest`) go through the system dialog, which is the confirmation (`storage/TrashBin`, `storage/TrashedTake`, `ui/TrashViewModel`, `ui/TrashList`). Plan: `plans/261204-2040-library-trash/plan.md`.
+- Verified: build, 205 JVM tests (5 new for names and grouping), lint. On the S22: 90 takes, 824.8 MB listed (110 `.trashed-*` files on disk); restoring test take 261204-202515 put its MP4 and WAV back under their names and in the Video section (`trash_restore confirmed=true`); deleting it from the Library returned it to Trash; declining the delete dialog changed nothing (`trash_delete confirmed=false`). A confirmed delete for good was not run on the device.
 ### Changed (Record tab without hint lines or panel)
 - The rings are no longer on a panel and are drawn 10% larger (`RECORD_HALO_SCALE = 1.1`: ring width, spacing, the gap to the button and the labels; the 77/55 dp button keeps its size). The Video tab stays 20% smaller than the Record tab (halo 0.88, button 0.8).
 - The per-input gain hint lines ("Mic · −40.0 dB · Low: raise the gain") and the "Aim for peaks in the tinted band…" caption are gone from the Record tab, at the user's request; the panel holds only the rings around the button. The held level stays on each ring, and the hint (including Quiet) is still read out in the rings' content description. Verified on the S22; build, 200 JVM tests, lint.
