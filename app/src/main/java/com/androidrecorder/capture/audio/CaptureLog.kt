@@ -47,6 +47,7 @@ object CaptureLog {
             "framesWritten" to event.framesWritten,
         )
         is CaptureEvent.Silenced -> format("client_silenced", "silenced" to event.silenced, "framesWritten" to event.framesWritten)
+        is CaptureEvent.AudioClock -> format("audio_clock", "at" to event.at, "status" to event.status, "framePosition" to event.framePosition, "nanoTime" to event.nanoTime, "framesWritten" to event.framesWritten)
         CaptureEvent.DeviceLost -> format("device_lost")
         is CaptureEvent.ReadError -> format("read_error", "code" to event.code)
         is CaptureEvent.WriteError -> format("write_error", "message" to event.message)

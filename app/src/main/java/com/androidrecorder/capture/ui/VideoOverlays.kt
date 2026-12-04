@@ -1,5 +1,6 @@
 package com.androidrecorder.capture.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** Translucent dark backing so overlay text stays readable on any picture. */
 private val Scrim = Color.Black.copy(alpha = 0.45f)
@@ -124,3 +127,50 @@ internal fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVect
         Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
+
+/** The 3-2-1 before a take, large in the middle of the picture. */
+@Composable
+internal fun CountdownNumber(value: Int, modifier: Modifier = Modifier) {
+    Box(modifier.size(140.dp).background(Scrim, CircleShape), contentAlignment = Alignment.Center) {
+        Text(value.toString(), style = MaterialTheme.typography.displayLarge, color = Color.White)
+    }
+}
+
+/** Countdown on (3 s) or off, beside the shutter. */
+@Composable
+internal fun CountdownToggle(on: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = if (on) "Countdown 3 seconds, tap to turn off" else "Countdown off, tap to turn on"
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(Scrim)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+    ) {
+        Text(
+            if (on) "3s" else "Off",
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White.copy(alpha = if (enabled) 1f else 0.4f),
+        )
+    }
+}
+
+/** Milliseconds since [sinceMs] (`SystemClock.elapsedRealtime()`), updated a few times a second; 0 when null. */
+@Composable
+internal fun rememberElapsedSince(sinceMs: Long?): Long {
+    val elapsed by produceState(0L, sinceMs) {
+        if (sinceMs == null) {
+            value = 0L
+            return@produceState
+        }
+        while (true) {
+            value = SystemClock.elapsedRealtime() - sinceMs
+            delay(ELAPSED_TICK_MS)
+        }
+    }
+    return elapsed
+}
+
+private const val ELAPSED_TICK_MS = 200L

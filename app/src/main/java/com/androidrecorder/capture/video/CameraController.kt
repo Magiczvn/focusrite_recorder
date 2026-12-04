@@ -8,13 +8,6 @@ import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FallbackStrategy
-import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
-import androidx.camera.video.Recorder
-import androidx.camera.video.Recording
-import androidx.camera.video.VideoRecordEvent
 import androidx.camera.video.VideoCapture
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -49,7 +42,7 @@ class CameraController(private val context: Context) {
 
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
-    private var video: VideoCapture<Recorder>? = null
+    private var encoder: SurfaceVideoEncoder? = null
     private var stateObserver: Observer<CameraState>? = null
     /** Bumped on every bind and unbind, so a provider that arrives after [unbind] binds nothing. */
     private var generation = 0
@@ -71,20 +64,16 @@ class CameraController(private val context: Context) {
         detachObserver()
         provider?.unbindAll()
         camera = null
-        video = null
+        encoder = null
         status.value = CameraStatus.Off
     }
 
     /**
-     * Starts a video-only recording into [file]. Audio is never enabled. [onEvent] runs on the main
-     * thread. Throws if the camera is not bound or the recorder refuses to start.
+     * Starts a video-only recording into [file], beginning at the next keyframe. [onEvent] runs on the
+     * main thread. Throws if the camera is not bound or not streaming yet.
      */
-    fun startRecording(file: File, onEvent: (VideoRecordEvent) -> Unit): Recording {
-        val capture = checkNotNull(video) { "the camera is not open" }
-        return capture.output
-            .prepareRecording(context, FileOutputOptions.Builder(file).build())
-            .start(ContextCompat.getMainExecutor(context)) { onEvent(it) }
-    }
+    fun startRecording(file: File, onEvent: (VideoFileEvent) -> Unit): VideoFileRecording =
+        checkNotNull(encoder) { "the camera is not open" }.startRecording(file, onEvent)
 
     fun hasLens(lens: Lens): Boolean = provider?.let { runCatching { it.hasCamera(lens.selector) }.getOrDefault(false) } ?: (lens == Lens.BACK)
 
@@ -97,14 +86,13 @@ class CameraController(private val context: Context) {
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build())
             .build()
             .also { it.setSurfaceProvider(surfaceProvider) }
-        val recorder = Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
-            .build()
-        val video = VideoCapture.withOutput(recorder)
+        // The app's own encoder (see SurfaceVideoEncoder); 1080p 16:9 like the preview.
+        val output = SurfaceVideoEncoder(ContextCompat.getMainExecutor(context))
+        val video = output.useCase()
         val bound = runCatching { provider.bindToLifecycle(owner, lens.selector, preview, video) }
             .getOrElse { return fail("the ${lens.label} camera could not be opened", it) }
         camera = bound
-        this.video = video
+        encoder = output
         val observer = Observer<CameraState> { onCameraState(it, lens) }
         stateObserver = observer
         bound.cameraInfo.cameraState.observe(owner, observer)

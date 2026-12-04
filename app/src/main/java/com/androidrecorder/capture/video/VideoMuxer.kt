@@ -16,14 +16,14 @@ import java.nio.ByteBuffer
  */
 object VideoMuxer {
     /**
-     * [audioLeadUs] is how long the sound started before the first video frame: that much is dropped
-     * from the start of the sound; a negative value delays the sound instead. [audio] null writes the
+     * [audioLeadFrames] is how many sound frames came before the first video frame: they are dropped
+     * from the start of the sound; a negative value delays the sound by that many frames instead. [audio] null writes the
      * video alone. [onProgress] gets 0..1 by video time. [isCancelled] is checked between samples.
      */
     fun mux(
         video: File,
         audio: PcmSource?,
-        audioLeadUs: Long,
+        audioLeadFrames: Long,
         output: FileDescriptor,
         onProgress: (Float) -> Unit = {},
         isCancelled: () -> Boolean = { false },
@@ -42,7 +42,7 @@ object VideoMuxer {
             val out = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
             out.setOrientationHint(videoFormat.intOr(MediaFormat.KEY_ROTATION, 0))
             val videoOut = out.addTrack(videoFormat)
-            val audioShiftUs = if (audio != null) prepareAudio(audio, audioLeadUs) else 0L
+            val audioShiftUs = if (audio != null) prepareAudio(audio, audioLeadFrames) else 0L
             val enc = audio?.let { AacEncoder(it).also { e -> encoder = e } }
             val audioOut = enc?.let { out.addTrack(it.awaitFormat()) }
             out.start()
@@ -81,9 +81,9 @@ object VideoMuxer {
     }
 
     /** Drops the sound that came before the first video frame; returns how far to delay what is left. */
-    private fun prepareAudio(audio: PcmSource, audioLeadUs: Long): Long {
-        if (audioLeadUs <= 0) return -audioLeadUs
-        audio.skipFrames(audioLeadUs * audio.sampleRate / 1_000_000L)
+    private fun prepareAudio(audio: PcmSource, audioLeadFrames: Long): Long {
+        if (audioLeadFrames <= 0) return -audioLeadFrames * 1_000_000L / audio.sampleRate
+        audio.skipFrames(audioLeadFrames)
         return 0L
     }
 

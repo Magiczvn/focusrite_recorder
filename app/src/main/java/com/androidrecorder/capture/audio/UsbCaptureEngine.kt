@@ -4,6 +4,7 @@ import android.Manifest
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.AudioRouting
 import android.os.Handler
 import android.os.Looper
@@ -130,6 +131,11 @@ class UsbCaptureEngine(
         val startNanos = System.nanoTime()
         var reason = StopReason.REQUESTED
         var deviceFormatReported = false
+        // Preallocated: the clock is read on this thread without allocating.
+        val clock = AudioTimestamp()
+        var clockReported = false
+        // Frames read on this thread: the clock deadline must not depend on the writer keeping up with storage.
+        var framesRead = 0L
         try {
             while (!session.stopRequested.get()) {
                 val count = reader.read(record)
@@ -143,6 +149,15 @@ class UsbCaptureEngine(
                         // One-off platform query once audio is flowing; not repeated per block.
                         deviceFormatReported = true
                         onEvent(deviceFormatOf(record))
+                    }
+                    if (!clockReported) {
+                        // The HAL may need a few blocks before it has a timestamp: retry per block, up to 2 s of audio.
+                        val status = record.getTimestamp(clock, AudioTimestamp.TIMEBASE_BOOTTIME)
+                        framesRead += count / CaptureConfig.CHANNEL_COUNT
+                        if (status == AudioRecord.SUCCESS || framesRead >= CLOCK_RETRY_FRAMES) {
+                            clockReported = true
+                            onEvent(CaptureEvent.AudioClock(CaptureEvent.AudioClock.START, status, clock.framePosition, clock.nanoTime, writer.framesWritten))
+                        }
                     }
                     val failure = writer.failure
                     if (failure != null) {
@@ -165,6 +180,10 @@ class UsbCaptureEngine(
             synchronized(lock) { session.released = true }
             runCatching { record.removeOnRoutingChangedListener(listeners.routing) }
             runCatching { listeners.silence.unregister() }
+            runCatching {
+                val status = record.getTimestamp(clock, AudioTimestamp.TIMEBASE_BOOTTIME)
+                onEvent(CaptureEvent.AudioClock(CaptureEvent.AudioClock.END, status, clock.framePosition, clock.nanoTime, writer.framesWritten))
+            }
             runCatching { record.stop() }
             runCatching { record.release() }
             runCatching { writer.close() }
@@ -186,5 +205,9 @@ class UsbCaptureEngine(
             effects = active.effects.map { it.name },
             silenced = active.isClientSilenced,
         )
+    }
+
+    private companion object {
+        const val CLOCK_RETRY_FRAMES = 2L * 48_000
     }
 }

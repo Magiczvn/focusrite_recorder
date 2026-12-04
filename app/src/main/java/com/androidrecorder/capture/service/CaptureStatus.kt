@@ -35,6 +35,8 @@ data class CaptureStatus(
     val silencedAtFrames: Long? = null,
     /** The take this status belongs to; null for a capture that failed before it started. */
     val take: TakeName? = null,
+    /** The capture clock once audio flows: when a frame of this capture was captured, on BOOTTIME. */
+    val audioClock: CaptureEvent.AudioClock? = null,
 ) {
     val isActive: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING || phase == CapturePhase.STOPPING
@@ -65,6 +67,7 @@ data class CaptureStatus(
         is CaptureEvent.DeviceFormat -> copy(deviceFormat = event, deviceFormatUnavailable = false).silencedAt(event.silenced, 0)
         is CaptureEvent.Silenced -> silencedAt(event.silenced, event.framesWritten)
         CaptureEvent.DeviceFormatUnavailable -> copy(deviceFormatUnavailable = true)
+        is CaptureEvent.AudioClock -> if (event.at == CaptureEvent.AudioClock.START) copy(audioClock = event) else this
         is CaptureEvent.RoutingChanged -> if (!isCapturing) this else copy(
             routedDevice = event.routedDevice,
             routedToRequested = event.matchesRequested,

@@ -1,9 +1,7 @@
 package com.androidrecorder.capture.ui
 
 import android.app.Application
-import android.net.Uri
-import androidx.camera.video.Recording
-import androidx.camera.video.VideoRecordEvent
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.audio.CaptureLog
@@ -17,22 +15,23 @@ import com.androidrecorder.capture.storage.TakeName
 import com.androidrecorder.capture.storage.VideoStore
 import com.androidrecorder.capture.video.CameraController
 import com.androidrecorder.capture.video.CameraStatus
-import com.androidrecorder.capture.video.FINALIZE_KEEPS_FILE
 import com.androidrecorder.capture.video.Lens
 import com.androidrecorder.capture.video.TakeFinisher
-import com.androidrecorder.capture.video.describeFinalizeError
-import com.androidrecorder.capture.video.takeReport
+import com.androidrecorder.capture.video.VideoFileEvent
+import com.androidrecorder.capture.video.VideoFileRecording
 import com.androidrecorder.capture.video.VideoTake
 import com.androidrecorder.capture.video.VideoTake.Effect
 import com.androidrecorder.capture.video.VideoTake.Event
+import com.androidrecorder.capture.video.takeReport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Runs video takes: the USB capture from [CaptureState] plus a video-only CameraX recording, paired
- * by [VideoTake]. Owns the camera so the lens and a running take survive recomposition. Main thread only.
+ * Runs video takes: the USB capture from [CaptureState] plus the app's own video encoder, paired by
+ * [VideoTake], with the optional 3-2-1 countdown between them. Owns the camera so the lens and a running
+ * take survive recomposition. Main thread only.
  */
 class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private val connection = CaptureConnection(application)
@@ -40,9 +39,14 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private val takeState = MutableStateFlow(VideoTake())
     private val lensState = MutableStateFlow(Lens.BACK)
     private var takeName: TakeName? = null
-    private var recording: Recording? = null
+    private var recording: VideoFileRecording? = null
+    /** When the take's first video frame was captured (BOOTTIME), for lining up the sound. */
+    private var frame0Ns: Long? = null
     private val finisher = TakeFinisher(application)
     private val adding = MutableStateFlow<Float?>(null)
+    private val since = MutableStateFlow<Long?>(null)
+    private val countdownTimer = TakeCountdown(viewModelScope) { dispatch(Event.CountdownDone) }
+    private val countdownSetting = CountdownSetting(application)
 
     val camera = CameraController(application)
     val take: StateFlow<VideoTake> = takeState.asStateFlow()
@@ -51,6 +55,13 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Progress 0..1 while the sound is being added to the last take's MP4; null otherwise. */
     val addingSound: StateFlow<Float?> = adding.asStateFlow()
+
+    /** The countdown number on screen; null when none runs. */
+    val countdown: StateFlow<Int?> = countdownTimer.remaining
+    val countdownEnabled: StateFlow<Boolean> = countdownSetting.enabled
+
+    /** `SystemClock.elapsedRealtime()` when the video of the running take started; the timer counts from it. */
+    val recordingSince: StateFlow<Long?> = since.asStateFlow()
 
     init {
         viewModelScope.launch { CaptureState.status.collect(::onAudioStatus) }
@@ -70,11 +81,16 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
         if (!canRecord(recorder)) return
         val name = TakeName.video()
         takeName = name
-        CaptureLog.line("video_take_start", "take" to name.session, "lens" to lensState.value.label)
-        dispatch(Event.Record(name.session))
+        frame0Ns = null
+        CaptureLog.line("video_take_start", "take" to name.session, "lens" to lensState.value.label, "countdown" to countdownEnabled.value)
+        dispatch(Event.Record(name.session, countdown = countdownEnabled.value))
     }
 
     fun stop() = dispatch(Event.Stop(reason = null))
+
+    fun toggleCountdown() {
+        if (!takeState.value.isActive) countdownSetting.toggle()
+    }
 
     /** Ends a running take because the camera is going away (tab closed, app left). */
     fun leave(reason: String) {
@@ -98,6 +114,8 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
         val name = takeName ?: return
         when (effect) {
             Effect.START_AUDIO -> startAudio(name)
+            Effect.START_COUNTDOWN -> countdownTimer.start()
+            Effect.STOP_COUNTDOWN -> countdownTimer.cancel()
             Effect.START_VIDEO -> startVideo(name)
             Effect.STOP_VIDEO -> recording?.stop().also { recording = null }
             Effect.STOP_AUDIO -> connection.service.value?.stopCapture(StopCause.USER)
@@ -128,39 +146,45 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private fun onAudioStatus(status: CaptureStatus) {
         if (status.take == null || status.take != takeName || status.take.folder != TakeFolder.VIDEO) return
         when {
-            status.phase == CapturePhase.RECORDING && status.routedToRequested == true -> dispatch(Event.AudioRecording)
+            // The clock arrives with the first audio block: the countdown and the video wait for real sound.
+            status.phase == CapturePhase.RECORDING && status.routedToRequested == true && status.audioClock != null -> dispatch(Event.AudioRecording)
             // Stop from the notification or the Record tab is the user's stop too, not a failure.
             status.phase == CapturePhase.STOPPING && status.stopCause == StopCause.USER -> dispatch(Event.Stop(reason = null))
-            !status.isActive -> dispatch(Event.AudioEnded(saved = status.fileIsFinal, problem = audioProblem(status)))
+            !status.isActive -> dispatch(Event.AudioEnded(saved = status.fileIsFinal, problem = videoTakeAudioProblem(status)))
         }
     }
 
-    private fun onVideoEvent(event: VideoRecordEvent) {
+    private fun onVideoEvent(event: VideoFileEvent) {
         when (event) {
-            is VideoRecordEvent.Start -> {
-                CaptureLog.line("video_started", "take" to takeName?.session)
+            is VideoFileEvent.Started -> {
+                frame0Ns = event.frame0Ns
+                since.value = SystemClock.elapsedRealtime()
                 dispatch(Event.VideoStarted)
             }
-            is VideoRecordEvent.Finalize -> {
+            is VideoFileEvent.Finished -> {
                 recording = null
-                val saved = event.outputResults.outputUri != Uri.EMPTY && event.error in FINALIZE_KEEPS_FILE
-                CaptureLog.line("video_finalized", "take" to takeName?.session, "error" to event.error, "saved" to saved, "detail" to event.cause?.message)
-                dispatch(Event.VideoEnded(saved, problem = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) null else describeFinalizeError(event.error)))
+                dispatch(Event.VideoEnded(event.saved, event.error))
             }
         }
     }
 
     private fun onTakeEnded(ended: VideoTake) {
-        CaptureLog.line("video_take_ended", "take" to ended.name, "audioSaved" to ended.audioSaved, "videoSaved" to ended.videoSaved, "problem" to ended.problem)
+        CaptureLog.line("video_take_ended", "take" to ended.name, "audioSaved" to ended.audioSaved, "videoSaved" to ended.videoSaved, "cancelled" to ended.cancelled, "problem" to ended.problem)
+        since.value = null
         val name = takeName ?: return
+        if (ended.cancelled) {
+            viewModelScope.launch { finisher.discard(name) }
+            return notices.show("Take cancelled.")
+        }
         if (ended.videoSaved != true) {
             VideoStore.cameraFile(getApplication(), name).delete()
             return showReport(ended, null)
         }
+        val lead = audioLeadFrames(CaptureState.status.value.takeIf { it.take == name }, frame0Ns)
         adding.value = 0f
         viewModelScope.launch {
             try {
-                val result = finisher.finish(name, withSound = ended.audioSaved == true, audioLeadUs = AUDIO_LEAD_US) { progress ->
+                val result = finisher.finish(name, withSound = ended.audioSaved == true, audioLeadFrames = lead) { progress ->
                     // Called per video frame, thousands of times a second: publish whole percents only.
                     val percent = (progress * 100).toInt() / 100f
                     if (percent != adding.value) adding.value = percent
@@ -175,18 +199,5 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private fun showReport(ended: VideoTake, result: TakeFinisher.Result?) {
         val (text, isError) = takeReport(ended, result)
         notices.show(text, isError)
-    }
-
-    /** Only the reason: the Record tab's sentences name the audio folder and would contradict the toast. */
-    private fun audioProblem(status: CaptureStatus): String? = when {
-        status.phase == CapturePhase.FAILED -> "the audio could not start (${status.error ?: "unknown error"})"
-        else -> RecorderUiState(status = status).stopReason()
-            ?: "the sound file may be incomplete".takeIf { !status.fileIsFinal }
-            ?: "Android silenced the input during the take".takeIf { status.silencedAtFrames != null }
-    }
-
-    private companion object {
-        /** How long the sound starts before the first video frame. Measured and set in phase 15. */
-        const val AUDIO_LEAD_US = 0L
     }
 }

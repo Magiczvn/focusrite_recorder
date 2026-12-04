@@ -53,6 +53,10 @@ fun VideoScreen(
     val cameraStatus by video.camera.state.collectAsState()
     val addingSound by video.addingSound.collectAsState()
     val lens by video.lens.collectAsState()
+    val countdown by video.countdown.collectAsState()
+    val countdownOn by video.countdownEnabled.collectAsState()
+    val since by video.recordingSince.collectAsState()
+    val elapsedMs = rememberElapsedSince(since)
     KeepOrientationWhile(take.isActive)
     Box(modifier.fillMaxSize().background(Color.Black)) {
         if (!camera.granted) {
@@ -63,8 +67,9 @@ fun VideoScreen(
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), horizontalArrangement = Arrangement.SpaceBetween) {
                 UsbPill(recorder.input?.name)
-                TimerPill(if (take.isActive) recorder.elapsedMs else 0, recording = take.phase == VideoTake.Phase.RECORDING)
+                TimerPill(elapsedMs, recording = take.phase == VideoTake.Phase.RECORDING)
             }
+            countdown?.let { CountdownNumber(it, Modifier.align(Alignment.Center)) }
             Column(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -72,6 +77,9 @@ fun VideoScreen(
             ) {
                 statusLine(take, cameraStatus, addingSound, recorder)?.let { (text, isError) -> StatusPill(text, isError) }
                 Box(Modifier.fillMaxWidth()) {
+                    if (!take.isActive) {
+                        CountdownToggle(countdownOn, enabled = addingSound == null, onClick = video::toggleCountdown, modifier = Modifier.align(Alignment.CenterStart))
+                    }
                     ShutterButton(
                         recording = take.isActive,
                         enabled = if (take.isActive) take.phase != VideoTake.Phase.STOPPING else video.canRecord(recorder),
@@ -99,6 +107,7 @@ private fun statusLine(take: VideoTake, camera: CameraStatus, addingSound: Float
     camera is CameraStatus.Failed -> "Camera: ${camera.message}." to true
     addingSound != null -> "Adding the sound… ${(addingSound * 100).toInt()}%" to false
     take.phase == VideoTake.Phase.STARTING -> "Starting…" to false
+    take.phase == VideoTake.Phase.COUNTDOWN -> "Tap stop to cancel" to false
     take.phase == VideoTake.Phase.STOPPING -> "Saving…" to false
     take.isActive -> null
     recorder.input == null -> "Connect the USB interface to film with its sound." to true

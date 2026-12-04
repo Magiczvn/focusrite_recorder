@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.storage.TakeName
+import com.androidrecorder.capture.storage.TakeWavAligner
 import com.androidrecorder.capture.storage.VideoStore
 import java.io.File
 import java.io.IOException
@@ -23,19 +24,30 @@ class TakeFinisher(private val context: Context) {
     sealed interface Result {
         val uri: Uri?
 
-        data class WithSound(override val uri: Uri) : Result
+        /**
+         * [synced]: the sound was placed by the clocks; false means it starts with the picture, unmeasured.
+         * [wavAligned]: the WAV now starts with the MP4 (false: it was kept as recorded).
+         */
+        data class WithSound(override val uri: Uri, val synced: Boolean, val wavAligned: Boolean = synced) : Result
         data class VideoOnly(override val uri: Uri, val reason: String) : Result
         data class Failed(val reason: String) : Result {
             override val uri: Uri? = null
         }
     }
 
-    suspend fun finish(take: TakeName, withSound: Boolean, audioLeadUs: Long, onProgress: (Float) -> Unit): Result =
+    /** [audioLeadFrames] from [TakeTimeline]; null when the clocks could not place the sound. */
+    suspend fun finish(take: TakeName, withSound: Boolean, audioLeadFrames: Long?, onProgress: (Float) -> Unit): Result =
         withContext(Dispatchers.Default) {
             val video = VideoStore.cameraFile(context, take)
             if (!video.exists() || video.length() == 0L) return@withContext Result.Failed("the camera file is missing")
             val soundProblem = if (withSound) {
-                runCatching { return@withContext Result.WithSound(publish(take, video, sound(take), audioLeadUs, onProgress)) }
+                runCatching {
+                    val uri = publish(take, video, sound(take), audioLeadFrames ?: 0, onProgress)
+                    // The WAV follows the MP4's start; if that fails it stays as recorded.
+                    val aligned = audioLeadFrames != null &&
+                        runCatching { TakeWavAligner(context.contentResolver).align(take, audioLeadFrames) }.getOrDefault(false)
+                    return@withContext Result.WithSound(uri, synced = audioLeadFrames != null, wavAligned = aligned)
+                }
                     .exceptionOrNull()
                     ?.also { if (it is CancellationException) throw it }
                     ?.let { describe(it) }
@@ -64,7 +76,7 @@ class TakeFinisher(private val context: Context) {
         })
     }
 
-    private suspend fun publish(take: TakeName, video: File, audio: PcmSource?, audioLeadUs: Long, onProgress: (Float) -> Unit): Uri {
+    private suspend fun publish(take: TakeName, video: File, audio: PcmSource?, audioLeadFrames: Long, onProgress: (Float) -> Unit): Uri {
         val resolver = context.contentResolver
         val uri = VideoStore.createFinal(resolver, take)
         val scope = currentCoroutineContext()
@@ -72,12 +84,12 @@ class TakeFinisher(private val context: Context) {
             val started = System.nanoTime()
             resolver.openFileDescriptor(uri, "rw").use { fd ->
                 checkNotNull(fd) { "cannot open the new MP4" }
-                VideoMuxer.mux(video, audio, audioLeadUs, fd.fileDescriptor, onProgress) { !scope.isActive }
+                VideoMuxer.mux(video, audio, audioLeadFrames, fd.fileDescriptor, onProgress) { !scope.isActive }
             }
             scope.ensureActive()
             VideoStore.publish(resolver, uri)
             video.delete()
-            CaptureLog.line("mux_done", "take" to take.session, "withSound" to (audio != null), "audioLeadUs" to audioLeadUs, "ms" to (System.nanoTime() - started) / 1_000_000)
+            CaptureLog.line("mux_done", "take" to take.session, "withSound" to (audio != null), "audioLeadFrames" to audioLeadFrames, "ms" to (System.nanoTime() - started) / 1_000_000)
             return uri
         } catch (e: Throwable) {
             runCatching { audio?.close() }
@@ -85,6 +97,13 @@ class TakeFinisher(private val context: Context) {
             CaptureLog.line("mux_attempt_failed", "take" to take.session, "withSound" to (audio != null), "cause" to e.javaClass.simpleName, "detail" to e.message)
             throw e
         }
+    }
+
+    /** A cancelled take: its camera file and its warm-up WAV are not recordings; nothing is kept. */
+    suspend fun discard(take: TakeName) = withContext(Dispatchers.IO) {
+        VideoStore.cameraFile(context, take).delete()
+        VideoStore.takeWavs(context.contentResolver, take).forEach { runCatching { context.contentResolver.delete(it, null, null) } }
+        CaptureLog.line("video_take_discarded", "take" to take.session)
     }
 
     private fun describe(e: Throwable): String = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName

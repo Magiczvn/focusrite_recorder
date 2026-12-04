@@ -118,4 +118,43 @@ class VideoTakeTest {
         assertEquals(VideoTake(Phase.STARTING, "t2", audioActive = true), next)
         assertEquals(listOf(Effect.START_AUDIO), effects)
     }
+
+    @Test
+    fun countdownRunsOnceAudioFlowsAndTheVideoStartsAtItsEnd() {
+        val (counting, effects) = VideoTake().run(Event.Record("t", countdown = true), Event.AudioRecording)
+        assertEquals(Phase.COUNTDOWN, counting.phase)
+        assertEquals(listOf(Effect.START_AUDIO, Effect.START_COUNTDOWN), effects)
+        assertTrue(counting.isActive)
+        val (filming, more) = counting.run(Event.CountdownDone, Event.VideoStarted)
+        assertEquals(listOf(Effect.START_VIDEO), more)
+        assertEquals(Phase.RECORDING, filming.phase)
+    }
+
+    @Test
+    fun stopDuringTheCountdownCancelsTheTake() {
+        val counting = VideoTake().run(Event.Record("t", countdown = true), Event.AudioRecording).first
+        val (stopping, effects) = counting.run(Event.Stop(null))
+        assertEquals(listOf(Effect.STOP_COUNTDOWN, Effect.STOP_AUDIO), effects)
+        assertTrue(stopping.cancelled)
+        val ended = stopping.run(Event.CountdownDone, Event.AudioEnded(saved = true, problem = null)).first
+        assertEquals(Phase.ENDED, ended.phase)
+        assertTrue(ended.cancelled)
+        assertNull(ended.videoSaved)
+    }
+
+    @Test
+    fun audioLostDuringTheCountdownEndsTheTakeWithItsReason() {
+        val counting = VideoTake().run(Event.Record("t", countdown = true), Event.AudioRecording).first
+        val (ended, effects) = counting.run(Event.AudioEnded(saved = true, problem = "the USB interface was unplugged"))
+        assertEquals(listOf(Effect.STOP_COUNTDOWN), effects)
+        assertEquals(Phase.ENDED, ended.phase)
+        assertEquals("the USB interface was unplugged", ended.problem)
+        assertFalse(ended.cancelled)
+    }
+
+    @Test
+    fun stopAfterTheVideoStartedIsNotACancel() {
+        val stopped = recording.run(Event.Stop(null)).first
+        assertFalse(stopped.cancelled)
+    }
 }
