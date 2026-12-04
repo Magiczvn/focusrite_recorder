@@ -39,7 +39,8 @@ import java.util.Locale
 
 class RecorderActions(
     val onGrantPermissions: () -> Unit,
-    val onScreenVisible: (Boolean) -> Unit,
+    val onScreenVisible: (String, Boolean) -> Unit,
+    val onReleaseInput: () -> Unit,
     val onRecord: () -> Unit,
     val onStop: () -> Unit,
     val onClearClip: (Int) -> Unit,
@@ -51,11 +52,11 @@ class RecorderActions(
     val onKeepTakeName: () -> Unit,
 )
 
-private val CHANNEL_LABELS = listOf("Inst", "Mic")
+internal val CHANNEL_LABELS = listOf("Inst", "Mic")
 
 @Composable
 fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: RecorderActions, modifier: Modifier = Modifier) {
-    MeterWhileVisible(actions.onScreenVisible)
+    MeterWhileVisible("record", actions.onScreenVisible)
     var showSettings by rememberSaveable { mutableStateOf(false) }
     if (showSettings) return SettingsScreen(state, actions, onClose = { showSettings = false }, modifier = modifier)
     val stopping = state.status.isActive && !state.isRecording
@@ -69,22 +70,17 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: Recorder
             ) {
                 PermissionSection(state.permissions, actions.onGrantPermissions)
                 TakeClock(state, stopping)
-                Panel {
-                    val shown = state.settings.input.channel?.let(::listOf) ?: meters.channels.indices.toList()
-                    val inputs = shown.map { HaloInput(it, CHANNEL_LABELS.getOrElse(it) { "Input ${it + 1}" }, meters.channels[it]) }
-                    GainHaloMeters(inputs, onClearClip = actions.onClearClip, modifier = Modifier.fillMaxWidth()) {
-                        RecordButton(
-                            recording = state.isRecording,
-                            stopping = stopping,
-                            enabled = state.isRecording || state.canRecord,
-                            onClick = if (state.isRecording) actions.onStop else actions.onRecord,
-                        )
-                    }
-                    inputs.forEach { GainHintLine(it) }
-                    Text(
-                        "Aim for peaks in the tinted band (−12 to −6 dB). Tap a ring to reset its clip.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                GainHaloMeters(
+                    haloInputs(state, meters),
+                    onClearClip = actions.onClearClip,
+                    modifier = Modifier.fillMaxWidth(),
+                    scale = RECORD_HALO_SCALE,
+                ) {
+                    RecordButton(
+                        recording = state.isRecording,
+                        stopping = stopping,
+                        enabled = state.isRecording || state.canRecord,
+                        onClick = if (state.isRecording) actions.onStop else actions.onRecord,
                     )
                 }
                 state.messages.forEach { Banner(it.text, it.isError) }
@@ -159,11 +155,11 @@ internal fun formatElapsed(ms: Long): String {
     return String.format(Locale.US, "%d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60)
 }
 
-/** Reports the Record screen as visible while it is composed and the app is started (idle metering follows it). */
+/** Reports [screen] as visible while it is composed and the app is started (idle metering follows it). */
 @Composable
-private fun MeterWhileVisible(onVisible: (Boolean) -> Unit) {
+internal fun MeterWhileVisible(screen: String, onVisible: (String, Boolean) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val current by rememberUpdatedState(onVisible)
+    val current by rememberUpdatedState { visible: Boolean -> onVisible(screen, visible) }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -180,17 +176,11 @@ private fun MeterWhileVisible(onVisible: (Boolean) -> Unit) {
     }
 }
 
-@Composable
-private fun GainHintLine(input: HaloInput) {
-    val hint = gainHint(input.meter)
-    Text(
-        "${input.label} · ${formatDb(input.meter.holdDb)} · ${hint.text}",
-        style = MaterialTheme.typography.bodyMedium,
-        color = when (hint) {
-            GainHint.GOOD -> StudioColors.Gold
-            GainHint.HOT -> StudioColors.Ember
-            GainHint.CLIPPED -> StudioColors.Clip
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-    )
+/** The Record tab's rings, 10% larger than their base size around a button of base size (set by the user). */
+internal const val RECORD_HALO_SCALE = 1.1f
+
+/** The rings to draw: the chosen input only, or both. */
+internal fun haloInputs(state: RecorderUiState, meters: MeterState): List<HaloInput> {
+    val shown = state.settings.input.channel?.let(::listOf) ?: meters.channels.indices.toList()
+    return shown.map { HaloInput(it, CHANNEL_LABELS.getOrElse(it) { "Input ${it + 1}" }, meters.channels[it]) }
 }

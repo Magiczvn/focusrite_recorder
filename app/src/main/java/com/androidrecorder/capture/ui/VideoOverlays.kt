@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /** Translucent dark backing so overlay text stays readable on any picture. */
-private val Scrim = Color.Black.copy(alpha = 0.45f)
+internal val Scrim = Color.Black.copy(alpha = 0.45f)
 
 @Composable
 internal fun OverlayPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {

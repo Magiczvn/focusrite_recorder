@@ -39,12 +39,15 @@ data class CameraPermission(val granted: Boolean = false, val blocked: Boolean =
 /**
  * The Video tab, kept apart from the Record tab: a full-screen preview with camera-app controls on
  * top of it. The camera is open only while this tab is shown, the camera permission is granted and the
- * activity is started; closing the tab or leaving the app ends a take.
+ * activity is started; closing the tab or leaving the app ends a take. The Record tab's level rings sit
+ * around the shutter, 20% smaller, and meter the input before a take as well.
  */
 @Composable
 fun VideoScreen(
     video: VideoViewModel,
     recorder: RecorderUiState,
+    meters: MeterState,
+    actions: RecorderActions,
     camera: CameraPermission,
     onGrantCamera: () -> Unit,
     modifier: Modifier = Modifier,
@@ -58,6 +61,7 @@ fun VideoScreen(
     val since by video.recordingSince.collectAsState()
     val elapsedMs = rememberElapsedSince(since)
     KeepOrientationWhile(take.isActive)
+    MeterWhileVisible("video", actions.onScreenVisible)
     Box(modifier.fillMaxSize().background(Color.Black)) {
         if (!camera.granted) {
             CameraPermissionPrompt(camera, onGrantCamera, Modifier.align(Alignment.Center))
@@ -80,13 +84,21 @@ fun VideoScreen(
                     if (!take.isActive) {
                         CountdownToggle(countdownOn, enabled = addingSound == null, onClick = video::toggleCountdown, modifier = Modifier.align(Alignment.CenterStart))
                     }
-                    RecordButton(
-                        recording = take.isActive,
-                        stopping = take.phase == VideoTake.Phase.STOPPING,
-                        enabled = take.isActive || video.canRecord(recorder),
-                        onClick = if (take.isActive) video::stop else ({ video.record(recorder) }),
+                    GainHaloMeters(
+                        haloInputs(recorder, meters),
+                        onClearClip = actions.onClearClip,
                         modifier = Modifier.align(Alignment.Center),
-                    )
+                        scale = RECORD_HALO_SCALE * VIDEO_SCALE,
+                        backdrop = Scrim,
+                    ) {
+                        RecordButton(
+                            recording = take.isActive,
+                            stopping = take.phase == VideoTake.Phase.STOPPING,
+                            enabled = take.isActive || video.canRecord(recorder),
+                            onClick = if (take.isActive) video::stop else ({ startTake(video, recorder, actions) }),
+                            scale = VIDEO_SCALE,
+                        )
+                    }
                     val other = if (lens == Lens.BACK) Lens.FRONT else Lens.BACK
                     if (!take.isActive && video.camera.hasLens(other)) {
                         RoundIconButton(
@@ -101,6 +113,16 @@ fun VideoScreen(
             }
         }
     }
+}
+
+/** The Video tab's rings and button: 20% smaller than the Record tab's. */
+private const val VIDEO_SCALE = 0.8f
+
+/** The take opens the input itself, so the idle meter lets go of it first; a refused start leaves the meter running. */
+private fun startTake(video: VideoViewModel, recorder: RecorderUiState, actions: RecorderActions) {
+    if (!video.canRecord(recorder)) return
+    actions.onReleaseInput()
+    video.record(recorder)
 }
 
 /** One line over the picture, most important first; null when there is nothing to say. */

@@ -21,6 +21,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,8 +48,9 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     /** Set when the user taps Stop here, so only takes stopped from this screen ask for a name. */
     private var nameOnFinish = false
 
-    /** Whether the Record screen is on screen with the app started; idle metering runs only then. */
-    private val screenVisible = MutableStateFlow(false)
+    /** The metering screens (Record, Video) on screen with the app started; idle metering runs only then. */
+    private val visibleScreens = MutableStateFlow(emptySet<String>())
+    private val leaving = mutableMapOf<String, Job>()
     private val liveMeter = LiveMeter(application, viewModelScope) { metrics ->
         meterState.update { it.update(metrics, SystemClock.elapsedRealtime()) }
     }
@@ -96,8 +98,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             }
         }
         viewModelScope.launch {
-            combine(screenVisible, uiState) { visible, state ->
-                state.input?.id?.takeIf { visible && state.permissions.recordAudio && state.serviceBound && !state.status.isActive }
+            combine(visibleScreens, uiState) { screens, state ->
+                state.input?.id?.takeIf { screens.isNotEmpty() && state.permissions.recordAudio && state.serviceBound && !state.status.isActive }
             }.collect(::meterIdle)
         }
     }
@@ -109,8 +111,27 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         liveMeter.watch(deviceId)
     }
 
-    fun setScreenVisible(visible: Boolean) {
-        screenVisible.value = visible
+    /**
+     * [screen] is a key per metering screen. A screen counts as gone only after [SCREEN_GONE_GRACE_MS], so a
+     * switch between the Record and Video tabs keeps the input open instead of closing and reopening it.
+     */
+    fun setScreenVisible(screen: String, visible: Boolean) {
+        leaving.remove(screen)?.cancel()
+        if (visible) {
+            visibleScreens.update { it + screen }
+        } else {
+            leaving[screen] = viewModelScope.launch {
+                delay(SCREEN_GONE_GRACE_MS)
+                visibleScreens.update { it - screen }
+                leaving.remove(screen)
+            }
+        }
+    }
+
+    /** Closes the idle meter's input before another take opens it (a Video take starts its capture itself). */
+    fun releaseInput() {
+        liveMeter.stop()
+        meterState.value = MeterState()
     }
 
     override fun onCleared() {
@@ -127,8 +148,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         val input = state.input ?: return
         if (!state.canRecord) return
         // One record at a time: the take opens the same input the idle meter holds.
-        liveMeter.stop()
-        meterState.value = MeterState()
+        releaseInput()
         val config = state.settings.toCaptureConfig()
         CaptureLog.line("recorder_start", "deviceId" to input.id, "output" to config.output, "partMinutes" to config.partMinutes)
         connection.service.value?.startCapture(input.id, config)
@@ -215,3 +235,6 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         settingsStore.save(settings.value)
     }
 }
+
+/** Long enough to cover a tab switch (the old screen leaves before the new one reports in), short enough to release the mic promptly. */
+private const val SCREEN_GONE_GRACE_MS = 500L

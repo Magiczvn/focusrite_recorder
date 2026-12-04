@@ -34,10 +34,10 @@ import androidx.compose.ui.unit.dp
  * content description; the screens show "Stopping…" as text.
  */
 @Composable
-fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, scale: Float = 1f) {
     val active = enabled && !stopping
-    val discSize by animateDpAsState(if (recording) RECORD_STOP_SIZE else RECORD_DISC_SIZE, label = "size")
-    val corner by animateDpAsState(if (recording) 12.dp else RECORD_DISC_SIZE / 2, label = "corner")
+    val discSize by animateDpAsState((if (recording) RECORD_STOP_SIZE else RECORD_DISC_SIZE) * scale, label = "size")
+    val corner by animateDpAsState((if (recording) 12.dp else RECORD_DISC_SIZE / 2) * scale, label = "corner")
     val label = when {
         stopping -> "Stopping…"
         recording -> "Stop"
@@ -46,7 +46,7 @@ fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClic
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(RECORD_BUTTON_SIZE)
+            .size(RECORD_BUTTON_SIZE * scale)
             .clip(CircleShape)
             .clickable(enabled = active, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
@@ -64,13 +64,15 @@ fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClic
 internal val RECORD_BUTTON_SIZE = 96.dp
 
 /** The record disc; the level rings are laid out around it. */
-internal val RECORD_DISC_SIZE = 80.dp
+internal val RECORD_DISC_SIZE = 77.dp
 
 /** The stop square the disc turns into while recording. */
-private val RECORD_STOP_SIZE = 60.dp
+private val RECORD_STOP_SIZE = 55.dp
 
-/** Gold to lava, the same fill as the launcher icon's microphone. */
-internal val MoltenBrush = Brush.verticalGradient(listOf(StudioColors.Gold, StudioColors.Ember, StudioColors.Record))
+/** Gold to lava, the same fill as the launcher icon's microphone; the level rings use it along their arc. */
+internal val MoltenStops = listOf(StudioColors.Gold, StudioColors.Ember, StudioColors.Record)
+
+internal val MoltenBrush = Brush.verticalGradient(MoltenStops)
 
 /** "● REC" with a slow blink while recording, "READY"/"OFFLINE" otherwise. */
 @Composable

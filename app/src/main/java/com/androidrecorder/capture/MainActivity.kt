@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         val recorderActions = RecorderActions(
             onGrantPermissions = permissions::grant,
             onScreenVisible = recorder::setScreenVisible,
+            onReleaseInput = recorder::releaseInput,
             onRecord = recorder::record,
             onStop = recorder::stop,
             onClearClip = recorder::clearClip,
@@ -124,7 +125,8 @@ class MainActivity : ComponentActivity() {
                         },
                         video = { modifier ->
                             val state by recorder.uiState.collectAsState()
-                            VideoScreen(video, state, cameraPermission.value, camera::grant, modifier)
+                            val meters by recorder.meters.collectAsState()
+                            VideoScreen(video, state, meters, recorderActions, cameraPermission.value, camera::grant, modifier)
                         },
                         recordings = { modifier ->
                             val state by recordings.uiState.collectAsState()
