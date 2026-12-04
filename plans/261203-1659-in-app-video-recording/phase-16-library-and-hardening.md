@@ -32,7 +32,7 @@ Show video takes in the Library with their WAV, and harden the long-take cases.
 - [x] Library "Audio | Video" switch beside the title; switching stops playback in both sections
 - [x] Video card: thumbnail (`ContentResolver.loadThumbnail`) that opens the MP4 in the phone's player (`ACTION_VIEW`, read grant on that file only); the WAV with play/pause and seek (`PlaybackRow`, extracted from the Audio card and shared); takes missing their MP4 or WAV are still listed with a note
 - [x] Device check of the Video section (2026-12-04, S22): 10 takes listed with thumbnails; WAV play, seek and replay from the end; switching to Audio stops it; the thumbnail opens the MP4 in the phone's player (VLC) and stops the WAV
-- [ ] Delete for video takes (MP4 + WAV parts in one trash request; off while recording or adding sound). Share dropped by the user 2026-12-04. Code done; device check skipped by the user
+- [ ] Delete for video takes (MP4 + WAV parts in one trash request; off while recording or adding sound). Share dropped by the user 2026-12-04. Device: the dialog lists the take's files and Deny deletes nothing; a confirmed MP4 + WAV delete not tested (user skipped)
 - [ ] Name dialog after a video take (moved from phase 13) and rename of MP4 + WAV together
 - [ ] Mux retry
 - [ ] Thermal and space watches
