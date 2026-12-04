@@ -41,8 +41,22 @@ Plan: `plans/261203-1659-in-app-video-recording/plan.md`
 | 12 CameraX setup, permission, Video tab with preview | Complete | 2026-12-03; 138 JVM tests. CameraX 1.3.4 builds on SDK 34. Device: both lenses, preview + video streams 1920x1080 together, camera closes off-tab and on Home, permanent denial opens settings, Record-tab take unaffected |
 | 13 Video-only recording started with the audio capture | Complete | 148 JVM tests. Device: 1 min take gives a portrait H.264 1080p MP4 (video only) and a clean 16-bit WAV; tab close, Home, notification Stop and USB unplug end both. Audio refused or rerouted means no video; timestamps moved to 15, video take naming to 16 |
 | 14 WAV to AAC and remux into the final MP4 | Complete | 2026-12-03; 159 JVM tests. Device: 32 s take muxed in 3.7 s into H.264 1080p + AAC-LC 48 kHz stereo 256 kb/s, AAC levels match the WAV per channel; WAV kept; offset 0 until phase 15 |
-| 15 A/V sync | Planned | 2026-12-04: 3-2-1 countdown while both streams warm up, then MP4 (from the keyframe before "0") and WAV cut at matching timestamps. Spike first. Target ±20 ms, no drift over 10 min |
-| 16 Library Video section, failure handling, device tests | In progress | 2026-12-04; 162 JVM tests. Library Audio / Video switch; video takes with thumbnail (opens in the phone's player) and WAV playback, checked on the S22. Video take delete in code. Still open: rename, mux retry, thermal/space, long-take report |
+| 15 A/V sync | Code complete, device-checked | 2026-12-04; 170 JVM tests. 3-2-1 countdown, own H.264 encoder behind CameraX, sound placed by the two BOOTTIME clocks, WAV cut to start with the MP4. Device: countdown on and off, cancel during countdown. Still open: clap measurement of the remaining offset (target ±20 ms, no drift over 10 min) |
+| 16 Library Video section, failure handling, device tests | In progress | 2026-12-04; 162 JVM tests. Library Audio / Video switch; video takes with thumbnail (opens in the phone's player) and WAV playback, checked on the S22. Video take delete verified on the S22. Still open: rename, mux retry, thermal/space, long-take report |
+
+## Recorder refinements (branch `feat/ui-redesign`, outside the milestone plans)
+
+Requested by the user on 2026-12-04 after daily use; each item is in `docs/project-changelog.md`.
+
+| Item | Status | Notes |
+|---|---|---|
+| Keep screen on, Bluetooth playback | Complete | Device-checked |
+| Settings screen: record from Inst / Mic / Both (audio and video), files, part length | Complete | Device-checked; Mic-only takes are one mono WAV |
+| Mono when one input stays silent | Code complete | User to test |
+| Normalize after Stop (peak to -1 dBFS, max +30 dB) | Complete | Device-checked on audio and video takes; existing library WAVs normalized once from the PC |
+| Meters before recording (`InputMonitor`, `LiveMeter`) | Complete | Plan `plans/261204-1841-idle-input-metering/plan.md`; device-checked |
+| Gain-halo rings around the record button, molten palette, timer reset | Complete | Sizes set by the user on the S22 |
+| UI/UX review fixes (P1, P2) | Complete | `plans/reports/ui-ux-review-261204-1951-app-ui-ux-review.md`. Not yet seen on the device: Quiet hint, "Stopping…" text, TalkBack reset-clip action. P3 (localisation, unlit contrast) left by the user |
 
 ## Open questions
 
