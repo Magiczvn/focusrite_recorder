@@ -12,12 +12,16 @@ Purpose: decide with measurements whether Path A is good enough on the S22 Ultra
 
 ## Per-capture procedure
 
+From Git Bash, set `MSYS_NO_PATHCONV=1` or `adb pull /sdcard/...` gets a Windows path. If the Scarlett is plugged in but absent from `dumpsys media.audio_policy` (logcat: `APM failed to make available device`), reboot the phone.
+
 Keep the phone unlocked with the screen on: an autostart request waits at most 10 s for the app to be in the foreground and is then dropped. A debug build is required (`.\gradlew.bat installDebug`).
 
 
 ```powershell
 adb logcat -c
 adb shell am start -n com.androidrecorder.capture/.MainActivity --ez autostart true --ei rate 48000 --es source unprocessed --ei seconds 10
+#   optional: --ei deviceId <id>  --es encoding pcm_16|float|pcm_32|pcm_24_packed (default pcm_16)  --es layout stereo|index  --es output stereo|split|both (default stereo)  --ei partMinutes <1..1440> (default: parts only at the WAV limit)
+adb shell dumpsys media.audio_policy > capturesudiopolicy-<case>.txt   # while recording: "Inputs" shows the opened profile
 adb shell dumpsys media.audio_flinger > captures\dumpsys-<case>.txt     # while recording
 adb logcat -d -s UsbCapture:* > captures\log-<case>.txt
 adb pull /sdcard/Recordings/UsbCapture/<file>.wav captures\

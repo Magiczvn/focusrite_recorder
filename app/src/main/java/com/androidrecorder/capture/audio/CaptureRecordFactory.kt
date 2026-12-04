@@ -12,33 +12,54 @@ internal class OpenedRecord(
     val record: AudioRecord,
     val sourceUsed: SourceChoice,
     val unprocessedSupported: Boolean,
-    val bufferFloats: Int,
+    val bufferSamples: Int,
 )
 
-/** Builds an initialised stereo float [AudioRecord] pinned to one input device. */
+/** Builds an initialised stereo [AudioRecord] in the configured encoding, pinned to one input device. */
 internal object CaptureRecordFactory {
     private const val BUFFER_MULTIPLIER = 8
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun open(audioManager: AudioManager, device: AudioDeviceInfo, config: CaptureConfig): OpenedRecord {
         val channels = CaptureConfig.CHANNEL_COUNT
-        val minBytes = AudioRecord.getMinBufferSize(
-            config.sampleRate,
-            AudioFormat.CHANNEL_IN_STEREO,
-            AudioFormat.ENCODING_PCM_FLOAT,
-        )
-        require(minBytes > 0) { "platform rejected ${config.sampleRate} Hz stereo float (code $minBytes)" }
+        val encoding = config.encoding.toAudioFormat()
+        val minBytes = AudioRecord.getMinBufferSize(config.sampleRate, AudioFormat.CHANNEL_IN_STEREO, encoding)
+        require(minBytes > 0) {
+            "platform rejected ${config.sampleRate} Hz stereo ${config.encoding.name} (code $minBytes)"
+        }
 
         val unprocessedSupported =
             audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-        val source = resolveSource(config.source, unprocessedSupported)
+        val candidates = candidateSources(config.source)
+        var lastFailure: Throwable? = null
+        for (source in candidates) {
+            try {
+                val record = build(source, encoding, minBytes, config, device)
+                val bufferSamples = minBytes / config.encoding.bytesPerSample / channels * channels
+                return OpenedRecord(record, source, unprocessedSupported, bufferSamples)
+            } catch (e: Exception) {
+                lastFailure = e
+                CaptureLog.line("source_unavailable", "source" to source, "message" to e.message)
+            }
+        }
+        throw checkNotNull(lastFailure)
+    }
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    private fun build(source: SourceChoice, encoding: Int, minBytes: Int, config: CaptureConfig, device: AudioDeviceInfo): AudioRecord {
+        val channels = CaptureConfig.CHANNEL_COUNT
         val record = AudioRecord.Builder()
             .setAudioSource(source.toAudioSource())
             .setAudioFormat(
                 AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setEncoding(encoding)
                     .setSampleRate(config.sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+                    .apply {
+                        when (config.layout) {
+                            ChannelLayout.STEREO -> setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+                            ChannelLayout.INDEX -> setChannelIndexMask((1 shl channels) - 1)
+                        }
+                    }
                     .build(),
             )
             .setBufferSizeInBytes(minBytes * BUFFER_MULTIPLIER)
@@ -50,16 +71,23 @@ internal object CaptureRecordFactory {
             record.release()
             throw e
         }
-        val bufferFloats = minBytes / Float.SIZE_BYTES / channels * channels
-        return OpenedRecord(record, source, unprocessedSupported, bufferFloats)
+        return record
     }
 
-    /** AUTO prefers the raw source and falls back to the one the CDD requires to be free of AGC and NS. */
-    private fun resolveSource(choice: SourceChoice, unprocessedSupported: Boolean): SourceChoice = when {
-        choice != SourceChoice.AUTO -> choice
-        unprocessedSupported -> SourceChoice.UNPROCESSED
-        else -> SourceChoice.VOICE_RECOGNITION
+    private fun CaptureEncoding.toAudioFormat(): Int = when (this) {
+        CaptureEncoding.PCM_16 -> AudioFormat.ENCODING_PCM_16BIT
+        CaptureEncoding.FLOAT -> AudioFormat.ENCODING_PCM_FLOAT
+        CaptureEncoding.PCM_32 -> AudioFormat.ENCODING_PCM_32BIT
+        CaptureEncoding.PCM_24_PACKED -> AudioFormat.ENCODING_PCM_24BIT_PACKED
     }
+
+    /**
+     * AUTO tries the raw source first and falls back to the one the CDD requires to be free of AGC
+     * and NS. UNPROCESSED is tried even when the platform does not advertise it: the reference phone
+     * reports it unsupported, yet routes it to USB with no processing (Phase 05).
+     */
+    fun candidateSources(choice: SourceChoice): List<SourceChoice> =
+        if (choice == SourceChoice.AUTO) listOf(SourceChoice.UNPROCESSED, SourceChoice.VOICE_RECOGNITION) else listOf(choice)
 
     private fun SourceChoice.toAudioSource(): Int = when (this) {
         SourceChoice.UNPROCESSED -> MediaRecorder.AudioSource.UNPROCESSED

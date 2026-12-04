@@ -19,9 +19,9 @@ import com.androidrecorder.capture.audio.LevelMeter
 import com.androidrecorder.capture.audio.UsbCaptureEngine
 import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
-import com.androidrecorder.capture.audio.WavFloatWriter
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
+import com.androidrecorder.capture.storage.TakeName
 
 /**
  * Owns one capture at a time and keeps it alive with a microphone foreground service.
@@ -47,7 +47,10 @@ class CaptureService : Service() {
     private var destroyed = false
 
     private val stopWatchdog = Runnable {
-        if (engine.isRunning) markStopTimedOut("watchdog", STOP_TIMEOUT_MS)
+        if (!engine.isRunning) return@Runnable
+        markStopTimedOut("watchdog", STOP_TIMEOUT_MS)
+        // A read that never returns keeps the thread from seeing the stop flag; stopping the record frees it.
+        CaptureLog.line("stop_abort", "at" to "watchdog", "aborted" to engine.abort())
     }
 
     private val timeLimitStop = Runnable { stopCapture(StopCause.TIME_LIMIT) }
@@ -87,9 +90,10 @@ class CaptureService : Service() {
 
     /**
      * With [maxDurationMs] the service stops the capture itself, counted from the moment audio starts
-     * flowing ([CaptureEvent.Started]), so it ends even if no client is bound.
+     * flowing ([CaptureEvent.Started]), so it ends even if no client is bound. [take] names the files
+     * and picks their folder; [CaptureStatus.take] carries it so a caller can tell its own take.
      */
-    fun startCapture(deviceId: Int, config: CaptureConfig, maxDurationMs: Long? = null) {
+    fun startCapture(deviceId: Int, config: CaptureConfig, maxDurationMs: Long? = null, take: TakeName = TakeName.audio()) {
         require(maxDurationMs == null || maxDurationMs > 0) { "maxDurationMs must be positive, was $maxDurationMs" }
         val current = CaptureState.status.value
         if (current.isActive || engine.isRunning) {
@@ -101,49 +105,58 @@ class CaptureService : Service() {
         }
         val device = devices.find(deviceId) ?: return fail("the selected USB input is no longer attached")
 
-        CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING) }
+        CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING, take = take) }
         if (!enterForeground()) return
-        val target = beginEngine(device, config) ?: return
+        val targets = beginEngine(device, config, take) ?: return
 
         // From here the engine owns the writer: failures must go through stopCapture, never close it.
         requestedDeviceId = deviceId
         this.maxDurationMs = maxDurationMs
-        CaptureState.update { it.copy(filePath = target.relativePath) }
-        CaptureLog.line("capture_file", "path" to target.relativePath, "maxDurationMs" to maxDurationMs)
+        CaptureLog.line("capture_session", "take" to take.session, "folder" to take.folder, "output" to config.output, "partMinutes" to config.partMinutes, "maxDurationMs" to maxDurationMs)
+        onPartOpened(1, targets)
         deviceWatch = runCatching { devices.observe(mainHandler, ::onDevicesChanged) }
             .onFailure { CaptureLog.line("device_watch_failed", "message" to it.message) }
             .getOrNull()
     }
 
-    /** Asks the capture to stop. The file is final only once [CaptureStatus.fileIsFinal] says so. */
-    fun stopCapture(cause: StopCause = StopCause.USER) {
-        val phase = CaptureState.status.value.phase
-        if (phase != CapturePhase.STARTING && phase != CapturePhase.RECORDING) return
+    /**
+     * Asks the capture to stop. The file is final only once [CaptureStatus.fileIsFinal] says so. Returns
+     * true if this call requested the stop. A repeated stop after the watchdog fired forces the record to stop.
+     */
+    fun stopCapture(cause: StopCause = StopCause.USER): Boolean {
+        val status = CaptureState.status.value
+        if (status.phase == CapturePhase.STOPPING && status.stopTimedOut) {
+            CaptureLog.line("stop_abort", "at" to "repeat", "aborted" to engine.abort())
+            return false
+        }
+        if (status.phase != CapturePhase.STARTING && status.phase != CapturePhase.RECORDING) return false
         CaptureLog.line("stop_requested", "cause" to cause)
         CaptureState.update { it.copy(phase = CapturePhase.STOPPING, stopCause = cause) }
         mainHandler.removeCallbacks(timeLimitStop)
         engine.stop()
         mainHandler.postDelayed(stopWatchdog, STOP_TIMEOUT_MS)
+        return true
     }
 
-    /** Creates the file and starts the engine. Returns null after cleaning up if anything failed. */
+    /** Creates the session's files and starts the engine. Returns null after cleaning up if anything failed. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig): RecordingTarget? {
-        var target: RecordingTarget? = null
-        var newWriter: WavFloatWriter? = null
+    private fun beginEngine(device: AudioDeviceInfo, config: CaptureConfig, take: TakeName): List<RecordingTarget>? {
+        var session: CaptureSessionFiles? = null
         try {
-            val created = store.create(config.sampleRate)
-            target = created
-            val createdWriter = WavFloatWriter(created.channel, config.sampleRate, CaptureConfig.CHANNEL_COUNT)
-            newWriter = createdWriter
+            val opened = store.openSession(config, take) { part, targets ->
+                mainHandler.post { onPartOpened(part, targets) }
+            }
+            session = opened
             val newMeter = LevelMeter(CaptureConfig.CHANNEL_COUNT)
-            engine.start(device, config, createdWriter, newMeter)
-            metrics.start(createdWriter, newMeter)
-            return created
+            engine.start(device, config, opened.writer, newMeter)
+            metrics.start(opened.writer, newMeter)
+            return opened.firstPart
         } catch (e: Exception) {
             // The engine only takes ownership of the writer when start() returns normally.
-            runCatching { newWriter?.close() }
-            target?.let { runCatching { contentResolver.delete(it.uri, null, null) } }
+            session?.let {
+                runCatching { it.writer.close() }
+                store.delete(it.firstPart)
+            }
             fail("could not start the capture: ${e.message ?: e.javaClass.simpleName}")
             leaveForeground()
             return null
@@ -162,6 +175,12 @@ class CaptureService : Service() {
             is CaptureEvent.Stopped -> finishCapture()
             else -> Unit
         }
+    }
+
+    private fun onPartOpened(part: Int, targets: List<RecordingTarget>) {
+        val paths = targets.map { it.relativePath }
+        CaptureState.update { it.copy(filePaths = it.filePaths + paths) }
+        paths.forEach { CaptureLog.line("capture_file", "part" to part, "path" to it) }
     }
 
     private fun onDevicesChanged(inputs: List<UsbInputDevice>) {

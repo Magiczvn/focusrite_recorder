@@ -14,6 +14,8 @@ class CaptureLogTest {
                 routedToRequested = false,
                 requestedRate = 96_000,
                 requestedSource = SourceChoice.AUTO,
+                requestedEncoding = CaptureEncoding.PCM_32,
+                requestedLayout = ChannelLayout.INDEX,
                 sourceUsed = SourceChoice.VOICE_RECOGNITION,
                 unprocessedSupported = false,
                 bufferFrames = 7_680,
@@ -22,7 +24,7 @@ class CaptureLogTest {
 
         assertEquals(
             "capture_started requestedDevice=\"Scarlett Solo 4th Gen (type=11 id=42)\" routedDevice=null " +
-                "routedToRequested=false requestedRate=96000 requestedSource=AUTO sourceUsed=VOICE_RECOGNITION " +
+                "routedToRequested=false requestedRate=96000 requestedSource=AUTO requestedEncoding=PCM_32 requestedLayout=INDEX sourceUsed=VOICE_RECOGNITION " +
                 "unprocessedSupported=false bufferFrames=7680",
             line,
         )

@@ -10,7 +10,7 @@ import kotlin.math.log10
 data class LevelSnapshot(val peaks: List<Float>, val clipCounts: List<Long>)
 
 /**
- * Per-channel peak and clip counter for interleaved float audio.
+ * Per-channel peak and clip counter for interleaved float or 16-bit audio.
  * [process] runs on the capture thread and does not allocate; [snapshot] may be called from any thread.
  */
 class LevelMeter(private val channels: Int) {
@@ -21,13 +21,18 @@ class LevelMeter(private val channels: Int) {
         require(channels > 0) { "channels must be positive, was $channels" }
     }
 
-    fun process(buffer: FloatArray, count: Int) {
+    fun process(buffer: FloatArray, count: Int) = accumulate(count) { buffer[it] }
+
+    /** 16-bit samples, scaled like the platform's PCM-to-float conversion (value / 32768). */
+    fun process(buffer: ShortArray, count: Int) = accumulate(count) { buffer[it] * SHORT_SCALE }
+
+    private inline fun accumulate(count: Int, sample: (Int) -> Float) {
         for (channel in 0 until channels) {
             var peak = 0f
             var clips = 0L
             var index = channel
             while (index < count) {
-                val magnitude = abs(buffer[index])
+                val magnitude = abs(sample(index))
                 if (magnitude > peak) peak = magnitude
                 if (magnitude >= CLIP_LEVEL) clips++
                 index += channels
@@ -50,6 +55,7 @@ class LevelMeter(private val channels: Int) {
          * never reaches +1.0 (it tops out at 32767/32768), so a threshold of 1.0 would miss the positive rail.
          */
         const val CLIP_LEVEL = 32767f / 32768f
+        private const val SHORT_SCALE = 1f / 32768f
         private val MAX_BITS = IntBinaryOperator { a, b -> if (a > b) a else b }
 
         fun toDbfs(linear: Float): Float =

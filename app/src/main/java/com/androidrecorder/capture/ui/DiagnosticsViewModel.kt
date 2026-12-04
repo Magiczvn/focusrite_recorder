@@ -1,22 +1,12 @@
 package com.androidrecorder.capture.ui
 
 import android.app.Application
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.ServiceConnection
-import android.media.AudioManager
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.audio.CaptureConfig
 import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.audio.SourceChoice
-import com.androidrecorder.capture.audio.UsbInputDevices
-import com.androidrecorder.capture.service.CaptureService
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.StopCause
 import kotlinx.coroutines.Job
@@ -38,30 +28,14 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
     private data class Selection(val deviceId: Int?, val sampleRate: Int, val source: SourceChoice, val autostartNote: String?)
     private class Pending(val request: AutostartRequest.Valid, val receivedAtMs: Long)
 
-    private val devices = UsbInputDevices(application.getSystemService(AudioManager::class.java))
     private val selection = MutableStateFlow(Selection(null, DiagnosticsUiState.DEFAULT_RATE, SourceChoice.AUTO, null))
-    private val deviceList = MutableStateFlow(devices.list())
     private val permissions = MutableStateFlow(PermissionState())
-    private val service = MutableStateFlow<CaptureService?>(null)
     private var inForeground = false
     private var pending: Pending? = null
     private var expiryCheck: Job? = null
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            service.value = (binder as? CaptureService.LocalBinder)?.service
-            tryAutostart()
-        }
-
-        override fun onServiceDisconnected(name: ComponentName?) {
-            service.value = null
-        }
-    }
-
-    private val deviceWatch = devices.observe(Handler(Looper.getMainLooper())) {
-        deviceList.value = it
-        tryAutostart()
-    }
+    private val connection = CaptureConnection(application) { tryAutostart() }
+    private val service = connection.service
+    private val deviceList = connection.devices
 
     val uiState: StateFlow<DiagnosticsUiState> = combine(
         combine(selection, deviceList, ::Pair),
@@ -83,16 +57,8 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DiagnosticsUiState())
 
-    init {
-        val app = getApplication<Application>()
-        if (!app.bindService(Intent(app, CaptureService::class.java), connection, Context.BIND_AUTO_CREATE)) {
-            CaptureLog.line("service_bind_failed")
-        }
-    }
-
     override fun onCleared() {
-        deviceWatch.close()
-        getApplication<Application>().unbindService(connection)
+        connection.close()
     }
 
     fun setPermissions(state: PermissionState) {
@@ -129,6 +95,10 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
             "autostart_received",
             "rate" to request.sampleRate,
             "source" to request.source,
+            "encoding" to request.encoding,
+            "layout" to request.layout,
+            "output" to request.output,
+            "partMinutes" to request.partMinutes,
             "seconds" to request.seconds,
             "deviceId" to request.deviceId,
         )
@@ -166,7 +136,7 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
                 clearPending()
                 val request = current.request
                 selection.value = Selection(decision.deviceId, request.sampleRate, request.source, "Autostart: ${request.seconds} s capture")
-                service.value?.startCapture(decision.deviceId, CaptureConfig(request.sampleRate, request.source), request.seconds * 1_000L)
+                service.value?.startCapture(decision.deviceId, CaptureConfig(request.sampleRate, request.source, request.encoding, request.layout, request.output, request.partMinutes), request.seconds * 1_000L)
             }
         }
     }

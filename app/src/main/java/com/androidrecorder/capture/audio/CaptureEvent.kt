@@ -12,6 +12,8 @@ sealed interface CaptureEvent {
         val routedToRequested: Boolean,
         val requestedRate: Int,
         val requestedSource: SourceChoice,
+        val requestedEncoding: CaptureEncoding,
+        val requestedLayout: ChannelLayout,
         val sourceUsed: SourceChoice,
         val unprocessedSupported: Boolean,
         val bufferFrames: Int,
@@ -38,6 +40,26 @@ sealed interface CaptureEvent {
         val matchesRequested: Boolean,
         val framesWritten: Long,
     ) : CaptureEvent
+
+    /**
+     * The platform started or stopped silencing this client (a call, or another app with priority took
+     * the input). While silenced, reads still succeed and deliver zeros. [framesWritten] dates the change.
+     */
+    data class Silenced(val silenced: Boolean, val framesWritten: Long) : CaptureEvent
+
+    /**
+     * One point of the capture clock: frame [framePosition] of this recording was captured at
+     * [nanoTime] on the BOOTTIME clock (`AudioRecord.getTimestamp`). [status] is the call's result;
+     * the other values mean nothing unless it is 0 (SUCCESS). [at] is "start" or "end".
+     */
+    data class AudioClock(val at: String, val status: Int, val framePosition: Long, val nanoTime: Long, val framesWritten: Long) : CaptureEvent {
+        val isValid: Boolean get() = status == 0
+
+        companion object {
+            const val START = "start"
+            const val END = "end"
+        }
+    }
 
     data object DeviceLost : CaptureEvent
 

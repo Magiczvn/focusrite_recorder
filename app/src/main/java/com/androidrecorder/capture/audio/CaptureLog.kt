@@ -25,6 +25,8 @@ object CaptureLog {
             "routedToRequested" to event.routedToRequested,
             "requestedRate" to event.requestedRate,
             "requestedSource" to event.requestedSource,
+            "requestedEncoding" to event.requestedEncoding,
+            "requestedLayout" to event.requestedLayout,
             "sourceUsed" to event.sourceUsed,
             "unprocessedSupported" to event.unprocessedSupported,
             "bufferFrames" to event.bufferFrames,
@@ -44,6 +46,8 @@ object CaptureLog {
             "matchesRequested" to event.matchesRequested,
             "framesWritten" to event.framesWritten,
         )
+        is CaptureEvent.Silenced -> format("client_silenced", "silenced" to event.silenced, "framesWritten" to event.framesWritten)
+        is CaptureEvent.AudioClock -> format("audio_clock", "at" to event.at, "status" to event.status, "framePosition" to event.framePosition, "nanoTime" to event.nanoTime, "framesWritten" to event.framesWritten)
         CaptureEvent.DeviceLost -> format("device_lost")
         is CaptureEvent.ReadError -> format("read_error", "code" to event.code)
         is CaptureEvent.WriteError -> format("write_error", "message" to event.message)

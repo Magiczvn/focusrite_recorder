@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches AppTheme's background so the window does not flash light before Compose draws. -->
+    <style name="Theme.UsbCapture" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/studio_background</item>
+        <item name="android:colorBackground">@color/studio_background</item>
+    </style>
+    <color name="studio_background">#FF0B0E12</color>
+    <!-- Sky navy from the launcher art edge; shows only if the art does not cover the mask. -->
+    <color name="ic_launcher_background">#FF14203C</color>
+</resources>

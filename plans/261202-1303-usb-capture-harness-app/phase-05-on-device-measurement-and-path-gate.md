@@ -5,7 +5,7 @@
 
 ## Overview
 - Priority: P0 (the reason the harness exists)
-- Status: Not started
+- Status: Complete (2026-12-02). Path A viable at 16-bit/48 kHz
 - Run the protocol matrix on the S22 Ultra with the Scarlett Solo 4th Gen and decide Path A or Path B.
 
 ## Key Insights
@@ -34,12 +34,12 @@ No new code expected. Fixes to the harness found during measurement go back into
 6. Write the report, update the roadmap, and replace the assumptions in `CLAUDE.md` with what was measured.
 
 ## Todo List
-- [ ] adb over Wi-Fi working with the interface attached
-- [ ] A1-A6 captured and analysed
-- [ ] S1 comparison
-- [ ] P1 and P2
-- [ ] Report written
-- [ ] Decision recorded; docs and `CLAUDE.md` updated
+- [x] adb over Wi-Fi working with the interface attached
+- [x] A1-A6 captured and analysed (plus E1-E4, I1-I3)
+- [x] S1 comparison
+- [x] P1 and P2
+- [x] Report written
+- [x] Decision recorded; docs and `CLAUDE.md` updated
 
 ## Success Criteria
 A written decision (Path A viable / Path B needed / stock recorder sufficient) backed by dumpsys output and analyzer results for each case.

@@ -2,6 +2,7 @@ package com.androidrecorder.capture.service
 
 import com.androidrecorder.capture.audio.CaptureEvent
 import com.androidrecorder.capture.audio.StopReason
+import com.androidrecorder.capture.storage.TakeName
 
 enum class CapturePhase { IDLE, STARTING, RECORDING, STOPPING, FINISHED, FAILED }
 
@@ -15,7 +16,8 @@ enum class StopCause { USER, TIME_LIMIT, DEVICE_DETACHED, ROUTE_MISMATCH }
  */
 data class CaptureStatus(
     val phase: CapturePhase = CapturePhase.IDLE,
-    val filePath: String? = null,
+    /** Every file of the session, in [com.androidrecorder.capture.audio.OutputMode] order. */
+    val filePaths: List<String> = emptyList(),
     val started: CaptureEvent.Started? = null,
     val deviceFormat: CaptureEvent.DeviceFormat? = null,
     val deviceFormatUnavailable: Boolean = false,
@@ -27,11 +29,19 @@ data class CaptureStatus(
     val stopped: CaptureEvent.Stopped? = null,
     val error: String? = null,
     val warning: String? = null,
+    /** The platform is delivering zeros to this capture right now. */
+    val silenced: Boolean = false,
+    /** Frames written when the platform first silenced this capture; the take holds silence from there. */
+    val silencedAtFrames: Long? = null,
+    /** The take this status belongs to; null for a capture that failed before it started. */
+    val take: TakeName? = null,
+    /** The capture clock once audio flows: when a frame of this capture was captured, on BOOTTIME. */
+    val audioClock: CaptureEvent.AudioClock? = null,
 ) {
     val isActive: Boolean
         get() = phase == CapturePhase.STARTING || phase == CapturePhase.RECORDING || phase == CapturePhase.STOPPING
 
-    /** The WAV is complete: the thread confirmed the stop and nothing failed while writing or finalising it. */
+    /** Every WAV of the session is complete: the thread confirmed the stop and nothing failed writing or finalising any file. */
     val fileIsFinal: Boolean
         get() = phase == CapturePhase.FINISHED && !stopTimedOut &&
             stopped?.reason != StopReason.WRITE_ERROR && stopped?.writerFailure == null
@@ -54,8 +64,10 @@ data class CaptureStatus(
             routedToRequested = event.routedToRequested,
             warning = routeWarning(event.routedDevice, event.routedToRequested),
         )
-        is CaptureEvent.DeviceFormat -> copy(deviceFormat = event, deviceFormatUnavailable = false)
+        is CaptureEvent.DeviceFormat -> copy(deviceFormat = event, deviceFormatUnavailable = false).silencedAt(event.silenced, 0)
+        is CaptureEvent.Silenced -> silencedAt(event.silenced, event.framesWritten)
         CaptureEvent.DeviceFormatUnavailable -> copy(deviceFormatUnavailable = true)
+        is CaptureEvent.AudioClock -> if (event.at == CaptureEvent.AudioClock.START) copy(audioClock = event) else this
         is CaptureEvent.RoutingChanged -> if (!isCapturing) this else copy(
             routedDevice = event.routedDevice,
             routedToRequested = event.matchesRequested,
@@ -66,6 +78,9 @@ data class CaptureStatus(
         is CaptureEvent.WriteError -> copy(error = "file write failed: ${event.message}")
         is CaptureEvent.Stopped -> this
     }
+
+    private fun silencedAt(now: Boolean, frames: Long): CaptureStatus =
+        copy(silenced = now, silencedAtFrames = silencedAtFrames ?: frames.takeIf { now })
 
     /**
      * A capture must never continue from another known input, so that returns ROUTE_MISMATCH.
