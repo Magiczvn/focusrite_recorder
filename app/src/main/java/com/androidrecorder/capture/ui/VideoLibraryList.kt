@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.androidrecorder.capture.storage.VideoTakeItem
 
-enum class LibrarySection(val label: String) { AUDIO("Audio"), VIDEO("Video") }
+enum class LibrarySection(val label: String) { AUDIO("Audio"), VIDEO("Video"), TRASH("Trash") }
 
 /** "Library" with the Audio | Video switch; video takes are kept apart from audio recordings. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -27,7 +27,7 @@ enum class LibrarySection(val label: String) { AUDIO("Audio"), VIDEO("Video") }
 internal fun LibraryTitleBar(section: LibrarySection, onSelect: (LibrarySection) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
         Text("Library", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-        SingleChoiceSegmentedButtonRow(Modifier.width(200.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.width(240.dp)) {
             LibrarySection.entries.forEachIndexed { i, entry ->
                 SegmentedButton(
                     selected = entry == section,

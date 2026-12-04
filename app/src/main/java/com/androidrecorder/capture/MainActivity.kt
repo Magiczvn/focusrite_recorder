@@ -31,6 +31,9 @@ import com.androidrecorder.capture.ui.RecordingsActions
 import com.androidrecorder.capture.ui.RecordingsScreen
 import com.androidrecorder.capture.ui.RecordingsViewModel
 import com.androidrecorder.capture.ui.TakeNameDialog
+import com.androidrecorder.capture.ui.TrashActions
+import com.androidrecorder.capture.ui.TrashState
+import com.androidrecorder.capture.ui.TrashViewModel
 import com.androidrecorder.capture.ui.VideoLibraryActions
 import com.androidrecorder.capture.ui.VideoLibraryState
 import com.androidrecorder.capture.ui.VideoLibraryViewModel
@@ -44,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private val recordings: RecordingsViewModel by viewModels()
     private val video: VideoViewModel by viewModels()
     private val videoLibrary: VideoLibraryViewModel by viewModels()
+    private val trashBin: TrashViewModel by viewModels()
 
     private val trashLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -52,6 +56,10 @@ class MainActivity : ComponentActivity() {
     private val videoTrashLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             videoLibrary.onTrashResult(result.resultCode == RESULT_OK)
+        }
+    private val trashBinLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            trashBin.onResult(result.resultCode == RESULT_OK)
         }
     private val permissions = RecordPermissionRequester(this) { state ->
         viewModel.setPermissions(state)
@@ -105,6 +113,11 @@ class MainActivity : ComponentActivity() {
             onSeek = videoLibrary::seekTo,
             onTrash = { take -> launchTrash(videoLibrary.trashRequest(take, video.addingSound.value != null), videoTrashLauncher) },
         )
+        val trashActions = TrashActions(
+            onRestore = { launchTrash(trashBin.restoreRequest(it), trashBinLauncher) },
+            onDelete = { launchTrash(trashBin.deleteRequest(it), trashBinLauncher) },
+            onEmpty = { launchTrash(trashBin.emptyRequest(), trashBinLauncher) },
+        )
         // A screen timeout would stop the activity, and with it a video take (the camera cannot run in the
         // background). The flag only holds while this window is visible, so it ends when the app leaves the screen.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -116,6 +129,7 @@ class MainActivity : ComponentActivity() {
                     NoticeToasts(recordings.notices)
                     NoticeToasts(video.notices)
                     NoticeToasts(videoLibrary.notices)
+                    NoticeToasts(trashBin.notices)
                     val pendingName by recorder.pendingName.collectAsState()
                     AppNavigation(
                         recorder = { modifier ->
@@ -134,7 +148,15 @@ class MainActivity : ComponentActivity() {
                             val videoPlayback by videoLibrary.playbackState.collectAsState()
                             val addingSound by video.addingSound.collectAsState()
                             val videoState = VideoLibraryState(videoTakes, videoPlayback, addingSound != null, videoLibraryActions)
-                            RecordingsScreen(state, recordingsActions, videoState, onSectionChanged = ::stopLibraryPlayback, modifier = modifier)
+                            val trashed by trashBin.items.collectAsState()
+                            RecordingsScreen(
+                                state,
+                                recordingsActions,
+                                videoState,
+                                TrashState(trashed, trashActions),
+                                onSectionChanged = ::stopLibraryPlayback,
+                                modifier = modifier,
+                            )
                         },
                         diagnostics = { modifier ->
                             val state by viewModel.uiState.collectAsState()

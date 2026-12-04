@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
+import com.androidrecorder.capture.storage.TrashedTake
 import com.androidrecorder.capture.storage.VideoTakeItem
 
 class RecordingsActions(
@@ -36,6 +37,9 @@ class RecordingsActions(
     val onRetryList: () -> Unit,
 )
 
+/** The Library's Trash section, drawn by [TrashList]. */
+class TrashState(val items: List<TrashedTake>?, val actions: TrashActions)
+
 /** Video takes for the Library's Video section, drawn by [VideoTakeList]. [addingSound]: a mux still reads a take's WAV. */
 class VideoLibraryState(val items: List<VideoTakeItem>?, val playback: PlaybackState, val addingSound: Boolean, val actions: VideoLibraryActions)
 
@@ -45,6 +49,7 @@ fun RecordingsScreen(
     state: RecordingsUiState,
     actions: RecordingsActions,
     video: VideoLibraryState,
+    trash: TrashState,
     onSectionChanged: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,6 +73,7 @@ fun RecordingsScreen(
                 val recording = state.recordingPaths.isNotEmpty()
                 VideoTakeList(video.items, video.playback, recording, canDelete = !recording && !video.addingSound, video.actions)
             }
+            LibrarySection.TRASH -> TrashList(trash.items, System.currentTimeMillis() / 1000, trash.actions)
         }
     }
     val renaming = renamingTitle?.let { title -> state.sessions.find { it.title == title } }
@@ -120,7 +126,7 @@ private fun SessionList(state: RecordingsUiState, actions: RecordingsActions, on
         }
         item {
             Text(
-                "Long-press a recording to select several. Deleted recordings go to the system trash for 30 days.",
+                "Long-press a recording to select several. Deleted recordings stay in Trash for 30 days.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(vertical = 16.dp),
