@@ -36,8 +36,8 @@ class RecordingsActions(
     val onRetryList: () -> Unit,
 )
 
-/** Video takes for the Library's Video section, drawn by [VideoTakeList]. */
-class VideoLibraryState(val items: List<VideoTakeItem>?, val playback: PlaybackState, val actions: VideoLibraryActions)
+/** Video takes for the Library's Video section, drawn by [VideoTakeList]. [addingSound]: a mux still reads a take's WAV. */
+class VideoLibraryState(val items: List<VideoTakeItem>?, val playback: PlaybackState, val addingSound: Boolean, val actions: VideoLibraryActions)
 
 /** [onSectionChanged] runs when the user switches between Audio and Video, so nothing keeps playing out of sight. */
 @Composable
@@ -64,7 +64,10 @@ fun RecordingsScreen(
         }
         when (section) {
             LibrarySection.AUDIO -> SessionList(state, actions, onRename = { renamingTitle = it.title })
-            LibrarySection.VIDEO -> VideoTakeList(video.items, video.playback, recording = state.recordingPaths.isNotEmpty(), video.actions)
+            LibrarySection.VIDEO -> {
+                val recording = state.recordingPaths.isNotEmpty()
+                VideoTakeList(video.items, video.playback, recording, canDelete = !recording && !video.addingSound, video.actions)
+            }
         }
     }
     val renaming = renamingTitle?.let { title -> state.sessions.find { it.title == title } }

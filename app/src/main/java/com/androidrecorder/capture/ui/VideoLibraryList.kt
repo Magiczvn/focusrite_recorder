@@ -44,7 +44,7 @@ internal fun LibraryTitleBar(section: LibrarySection, onSelect: (LibrarySection)
 
 /** The Video section: one card per video take, newest first. [items] null while the first load runs. */
 @Composable
-internal fun VideoTakeList(items: List<VideoTakeItem>?, playback: PlaybackState, recording: Boolean, actions: VideoLibraryActions) {
+internal fun VideoTakeList(items: List<VideoTakeItem>?, playback: PlaybackState, recording: Boolean, canDelete: Boolean, actions: VideoLibraryActions) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             if (!items.isNullOrEmpty()) {
@@ -59,7 +59,7 @@ internal fun VideoTakeList(items: List<VideoTakeItem>?, playback: PlaybackState,
             item { Text("No video takes yet. Takes you film on the Video tab appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         items(items.orEmpty(), key = { it.title }) { take ->
-            VideoTakeCard(take, playback, recording, actions)
+            VideoTakeCard(take, playback, recording, canDelete, actions)
         }
         item {
             Column(Modifier.padding(vertical = 16.dp)) {

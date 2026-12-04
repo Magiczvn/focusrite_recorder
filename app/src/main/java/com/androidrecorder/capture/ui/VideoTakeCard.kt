@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -42,11 +43,12 @@ class VideoLibraryActions(
     val onOpenVideo: (VideoFile) -> Unit,
     val onTogglePlay: (RecordingFile) -> Unit,
     val onSeek: (Long) -> Unit,
+    val onTrash: (VideoTakeItem) -> Unit,
 )
 
 /** One video take: a thumbnail that opens the MP4 in the system player, then its WAV with play and seek. */
 @Composable
-internal fun VideoTakeCard(take: VideoTakeItem, playback: PlaybackState, recording: Boolean, actions: VideoLibraryActions) {
+internal fun VideoTakeCard(take: VideoTakeItem, playback: PlaybackState, recording: Boolean, canDelete: Boolean, actions: VideoLibraryActions) {
     val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(take.dateAddedSec * 1000))
     Panel(Modifier.clip(MaterialTheme.shapes.large)) {
         take.video?.let { VideoThumbnail(it, actions) }
@@ -71,6 +73,9 @@ internal fun VideoTakeCard(take: VideoTakeItem, playback: PlaybackState, recordi
         }
         if (take.video == null) {
             Text("The video file is missing (deleted, or its sound is still being added).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ActionIcon(AppIcons.Delete, "Delete ${take.title}", enabled = canDelete, tint = MaterialTheme.colorScheme.error) { actions.onTrash(take) }
         }
     }
 }

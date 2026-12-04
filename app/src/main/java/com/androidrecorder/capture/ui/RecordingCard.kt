@@ -111,7 +111,7 @@ internal fun RecordingCard(
 }
 
 @Composable
-private fun ActionIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
+internal fun ActionIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = label, tint = if (enabled) tint else MaterialTheme.colorScheme.outlineVariant)
     }

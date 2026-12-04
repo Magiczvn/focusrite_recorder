@@ -1,6 +1,7 @@
 package com.androidrecorder.capture.ui
 
 import android.app.Application
+import android.app.PendingIntent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -81,6 +82,22 @@ class VideoLibraryViewModel(application: Application) : AndroidViewModel(applica
     fun seekTo(positionMs: Long) = playback.seekTo(positionMs)
 
     fun stopPlayback() = playback.stop()
+
+    /** Null when nothing may be deleted now; the system dialog that follows is the user's confirmation. */
+    fun trashRequest(take: VideoTakeItem, addingSound: Boolean): PendingIntent? {
+        if (CaptureState.status.value.isActive || addingSound) {
+            notices.show("Wait until the take is saved before deleting it.")
+            return null
+        }
+        // A trashed WAV must not keep playing.
+        playback.stop()
+        return library.trashRequest(take)
+    }
+
+    fun onTrashResult(confirmed: Boolean) {
+        notices.show(if (confirmed) "Moved the video take to the trash." else "Nothing was deleted.")
+        reload()
+    }
 
     fun videoUri(file: VideoFile): Uri = library.videoUri(file)
 

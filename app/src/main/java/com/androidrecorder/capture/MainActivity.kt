@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -46,6 +47,10 @@ class MainActivity : ComponentActivity() {
     private val trashLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             recordings.onTrashResult(result.resultCode == RESULT_OK)
+        }
+    private val videoTrashLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            videoLibrary.onTrashResult(result.resultCode == RESULT_OK)
         }
     private val permissions = RecordPermissionRequester(this) { state ->
         viewModel.setPermissions(state)
@@ -93,6 +98,7 @@ class MainActivity : ComponentActivity() {
             onOpenVideo = { openVideo(videoLibrary.uriToOpen(it)) },
             onTogglePlay = videoLibrary::togglePlay,
             onSeek = videoLibrary::seekTo,
+            onTrash = { take -> launchTrash(videoLibrary.trashRequest(take, video.addingSound.value != null), videoTrashLauncher) },
         )
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
@@ -117,7 +123,8 @@ class MainActivity : ComponentActivity() {
                             val state by recordings.uiState.collectAsState()
                             val videoTakes by videoLibrary.items.collectAsState()
                             val videoPlayback by videoLibrary.playbackState.collectAsState()
-                            val videoState = VideoLibraryState(videoTakes, videoPlayback, videoLibraryActions)
+                            val addingSound by video.addingSound.collectAsState()
+                            val videoState = VideoLibraryState(videoTakes, videoPlayback, addingSound != null, videoLibraryActions)
                             RecordingsScreen(state, recordingsActions, videoState, onSectionChanged = ::stopLibraryPlayback, modifier = modifier)
                         },
                         diagnostics = { modifier ->
@@ -179,8 +186,8 @@ class MainActivity : ComponentActivity() {
 
     private fun trashSelected() = launchTrash(recordings.trashSelectedRequest())
 
-    private fun launchTrash(request: PendingIntent?) {
+    private fun launchTrash(request: PendingIntent?, launcher: ActivityResultLauncher<IntentSenderRequest> = trashLauncher) {
         request ?: return
-        trashLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        launcher.launch(IntentSenderRequest.Builder(request.intentSender).build())
     }
 }

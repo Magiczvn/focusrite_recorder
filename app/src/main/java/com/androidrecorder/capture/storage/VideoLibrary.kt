@@ -1,5 +1,6 @@
 package com.androidrecorder.capture.storage
 
+import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.ContentObserver
@@ -41,6 +42,12 @@ class VideoLibrary(private val resolver: ContentResolver) {
     fun videoUri(file: VideoFile): Uri = ContentUris.withAppendedId(videos, file.id)
 
     fun soundUri(file: RecordingFile): Uri = recordings.uriOf(file)
+
+    /** One system request moving the take's MP4 and every WAV part to the trash; the user confirms it once. */
+    fun trashRequest(take: VideoTakeItem): PendingIntent? {
+        val uris = listOfNotNull(take.video?.let(::videoUri)) + take.sound?.files.orEmpty().map(::soundUri)
+        return if (uris.isEmpty()) null else MediaStore.createTrashRequest(resolver, uris, true)
+    }
 
     fun load(): List<VideoTakeItem> = VideoTakeItem.join(loadVideos(), recordings.load(TakeFolder.VIDEO))
 
