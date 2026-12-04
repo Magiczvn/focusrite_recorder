@@ -1,6 +1,18 @@
 # Project Changelog
 
 ## 2026-12-04
+### Changed (Record tab: rings around the record button)
+- The halo meters are concentric rings around the record button:
+  - With Both, Input 1 (Inst) is the outer ring and Input 2 (Mic) the inner ring. With one input there is one ring.
+  - Each ring has its name at its start (bottom left) and its held level at its end (bottom right), both drawn along the ring in the bottom gap. A latched clip shows "CLIP" in red there and outlines the ring in red; tapping a ring resets its clip.
+  - The gain hint is one line per input under the rings.
+- Meter colours follow the app's molten palette (the record button's gradient):
+  - Segments are gold rising to ember towards -6 dBFS, ember up to -2, red above.
+  - The tinted target band is gold.
+  - The "Good level" hint is gold and "Hot" is ember.
+- The record button has no frame and no text label under it (its state stays in the content description).
+- The timer goes back to 0:00:00 once a take has ended (it kept the last take's length).
+- Verified: build, 200 JVM tests, lint. On the S22: two concentric rings around the button, names and levels along the ring ends, molten segments and gold target band, the button turns into a square while recording, and the timer reads 0:00:00 again after Stop.
 ### Added (meters before recording)
 - The Record tab's halo meters now move before a take starts, so the Scarlett's gain can be set without a throwaway take.
 - `audio/InputMonitor` opens the same `AudioRecord` a take would (`CaptureRecordFactory`, 48 kHz PCM_16, source AUTO, the USB input as preferred device) and feeds a `LevelMeter`; no file is written.
