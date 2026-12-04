@@ -1,6 +1,17 @@
 # Project Changelog
 
 ## 2026-12-04
+### Changed (UI/UX review fixes, `plans/reports/ui-ux-review-261204-1951-app-ui-ux-review.md`)
+- Gain hint: a held peak at or below -45 dBFS now reads "Quiet: play or sing to set the gain" instead of "Low: raise the gain". The idle Scarlett mic held -48 to -55 dBFS with nobody playing, which used to ask for more gain on room noise (`MeterState.QUIET_DB`).
+- Each hint line now carries the held level ("Mic · −37.8 dB · Low: raise the gain"), so the number is readable without the rotated ring labels. dB text uses a real minus sign.
+- The unlit target band (-12 to -6 dB) is gold at 50% instead of 22%: 3.0:1 against unlit segments, 3.6:1 against the panel (was 1.4:1).
+- TalkBack: a latched clip can be reset with the "Reset clip on Inst/Mic" custom action (it was tap-only).
+- While a take is being finished, "Stopping… saving the take" replaces the format line under the timer (it was only in the content description).
+- The format line reads "Raw input" for the UNPROCESSED source (was "Unprocessed (requested)"); other sources keep their name, and a fallback keeps its banner.
+- Settings > Files: the third choice is "All three" (was "All").
+- The Record tab keeps the header at the top and centres the timer, rings and hints in the space below; it still scrolls when the content does not fit.
+- The Video shutter is the Record tab's frameless button (80 dp disc, 60 dp stop square, 96 dp target) instead of a steel-ringed 62/30 dp one; `ShutterButton` is gone.
+- Verified: build, 200 JVM tests, lint. On the S22: centred layout, "Raw input", dB in the hint lines, brighter band, "All three" fits, Video shutter. Not checked on the device: the Quiet hint (the mic held -36 dBFS during the check; covered by unit tests), "Stopping…" text, and the TalkBack action.
 ### Changed (Record tab: rings around the record button)
 - The halo meters are concentric rings around the record button:
   - With Both, Input 1 (Inst) is the outer ring and Input 2 (Mic) the inner ring. With one input there is one ring.
@@ -10,7 +21,9 @@
   - Segments are gold rising to ember towards -6 dBFS, ember up to -2, red above.
   - The tinted target band is gold.
   - The "Good level" hint is gold and "Hot" is ember.
-- The record button has no frame and no text label under it (its state stays in the content description).
+- The record button has no frame and no text label under it; its state stays in the content description.
+  - The button is an 80 dp disc that turns into a 60 dp stop square, in a 96 dp touch target.
+  - The rings are sized from the button, not from the screen width. They are 30 dp wide and 15 dp apart, and the innermost ring sits 15 dp outside the disc. The labels at the ring ends now run across the ring (along its radius) instead of along it. The level label drops the "dB" unit to fit (the content description keeps it). These values were set by the user on the S22.
 - The timer goes back to 0:00:00 once a take has ended (it kept the last take's length).
 - Verified: build, 200 JVM tests, lint. On the S22: two concentric rings around the button, names and levels along the ring ends, molten segments and gold target band, the button turns into a square while recording, and the timer reads 0:00:00 again after Stop.
 ### Added (meters before recording)
