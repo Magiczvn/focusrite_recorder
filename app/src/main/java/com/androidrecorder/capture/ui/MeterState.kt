@@ -47,6 +47,11 @@ data class MeterState(val channels: List<ChannelMeter> = List(2) { ChannelMeter(
         const val FLOOR_DB = -60f
         const val TARGET_LOW_DB = -12f
         const val TARGET_HIGH_DB = -6f
+        /**
+         * At or below this held peak the input is only room or preamp noise, so no gain advice yet. The idle
+         * Scarlett mic input held -48 to -55 dBFS with nobody playing (S22, 2026-12-04); a quiet voice reached -34.
+         */
+        const val QUIET_DB = -45f
         const val HOLD_MS = 2_000L
         const val FALL_DB_PER_S = 20f
 
@@ -59,14 +64,16 @@ enum class GainHint(val text: String) {
     HOT("Hot: lower the gain a little"),
     GOOD("Good level"),
     LOW("Low: raise the gain"),
+    QUIET("Quiet: play or sing to set the gain"),
     SILENT("No signal"),
 }
 
-/** Gain advice from the held peak, aiming at peaks between -12 and -6 dBFS for 16-bit recording. */
+/** Gain advice from the held peak, aiming at peaks between -12 and -6 dBFS for 16-bit recording; noise alone gets none. */
 fun gainHint(meter: ChannelMeter): GainHint = when {
     meter.clipLatched -> GainHint.CLIPPED
     meter.holdDb > MeterState.TARGET_HIGH_DB -> GainHint.HOT
     meter.holdDb >= MeterState.TARGET_LOW_DB -> GainHint.GOOD
-    meter.holdDb > MeterState.FLOOR_DB -> GainHint.LOW
+    meter.holdDb > MeterState.QUIET_DB -> GainHint.LOW
+    meter.holdDb > MeterState.FLOOR_DB -> GainHint.QUIET
     else -> GainHint.SILENT
 }

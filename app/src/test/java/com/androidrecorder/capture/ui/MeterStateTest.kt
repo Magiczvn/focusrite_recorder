@@ -68,6 +68,9 @@ class MeterStateTest {
     @Test
     fun gainHintFollowsTheTargetBand() {
         assertEquals(GainHint.SILENT, gainHint(ChannelMeter()))
+        assertEquals(GainHint.QUIET, gainHint(ChannelMeter(holdDb = -54.5f)))
+        assertEquals(GainHint.QUIET, gainHint(ChannelMeter(holdDb = -45f)))
+        assertEquals(GainHint.LOW, gainHint(ChannelMeter(holdDb = -44.9f)))
         assertEquals(GainHint.LOW, gainHint(ChannelMeter(holdDb = -30f)))
         assertEquals(GainHint.GOOD, gainHint(ChannelMeter(holdDb = -12f)))
         assertEquals(GainHint.GOOD, gainHint(ChannelMeter(holdDb = -6f)))

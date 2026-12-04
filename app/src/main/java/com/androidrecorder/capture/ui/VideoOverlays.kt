@@ -2,13 +2,11 @@ package com.androidrecorder.capture.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,27 +86,6 @@ internal fun StatusPill(text: String, isError: Boolean, modifier: Modifier = Mod
             color = if (isError) StudioColors.Hot else Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Camera-app shutter in the Record button's style: steel ring, molten disc that shrinks to a rounded square while recording. */
-@Composable
-internal fun ShutterButton(recording: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val inner by animateDpAsState(if (recording) 30.dp else 62.dp, label = "inner")
-    val corner by animateDpAsState(if (recording) 8.dp else 31.dp, label = "corner")
-    val label = if (recording) "Stop" else "Record"
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(78.dp)
-            .clip(CircleShape)
-            .border(4.dp, if (enabled) StudioColors.Steel else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-    ) {
-        Box(
-            Modifier.size(inner).alpha(if (enabled) 1f else 0.35f).background(MoltenBrush, RoundedCornerShape(corner)),
         )
     }
 }

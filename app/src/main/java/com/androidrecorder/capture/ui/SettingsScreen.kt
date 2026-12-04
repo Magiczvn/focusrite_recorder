@@ -109,7 +109,7 @@ private val INPUT_DETAILS = mapOf(
 
 private val LOUDNESS_CHOICES = listOf(false to "Raw", true to "Normalize")
 
-private val OUTPUT_CHOICES = listOf(OutputMode.STEREO to "Stereo", OutputMode.SPLIT to "Inst + Mic", OutputMode.BOTH to "All")
+private val OUTPUT_CHOICES = listOf(OutputMode.STEREO to "Stereo", OutputMode.SPLIT to "Inst + Mic", OutputMode.BOTH to "All three")
 
 private val OUTPUT_DETAILS = mapOf(
     OutputMode.STEREO to "One stereo WAV: input 1 left, input 2 right.",

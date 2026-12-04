@@ -80,9 +80,10 @@ fun VideoScreen(
                     if (!take.isActive) {
                         CountdownToggle(countdownOn, enabled = addingSound == null, onClick = video::toggleCountdown, modifier = Modifier.align(Alignment.CenterStart))
                     }
-                    ShutterButton(
+                    RecordButton(
                         recording = take.isActive,
-                        enabled = if (take.isActive) take.phase != VideoTake.Phase.STOPPING else video.canRecord(recorder),
+                        stopping = take.phase == VideoTake.Phase.STOPPING,
+                        enabled = take.isActive || video.canRecord(recorder),
                         onClick = if (take.isActive) video::stop else ({ video.record(recorder) }),
                         modifier = Modifier.align(Alignment.Center),
                     )

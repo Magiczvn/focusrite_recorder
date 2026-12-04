@@ -29,14 +29,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * A transport-style button without a frame (it sits inside the level rings): a molten dot that morphs into a
- * stop square while recording. The state is read out through its content description.
+ * A transport-style button without a frame, on the Record tab (inside the level rings) and as the Video tab's
+ * shutter: a molten dot that morphs into a stop square while recording. The state is read out through its
+ * content description; the screens show "Stopping…" as text.
  */
 @Composable
-fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClick: () -> Unit) {
+fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val active = enabled && !stopping
-    val innerSize by animateDpAsState(if (recording) 44.dp else 76.dp, label = "inner")
-    val corner by animateDpAsState(if (recording) 10.dp else 38.dp, label = "corner")
+    val discSize by animateDpAsState(if (recording) RECORD_STOP_SIZE else RECORD_DISC_SIZE, label = "size")
+    val corner by animateDpAsState(if (recording) 12.dp else RECORD_DISC_SIZE / 2, label = "corner")
     val label = when {
         stopping -> "Stopping…"
         recording -> "Stop"
@@ -44,20 +45,29 @@ fun RecordButton(recording: Boolean, stopping: Boolean, enabled: Boolean, onClic
     }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(96.dp)
+        modifier = modifier
+            .size(RECORD_BUTTON_SIZE)
             .clip(CircleShape)
             .clickable(enabled = active, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
     ) {
         Box(
             Modifier
-                .size(innerSize)
+                .size(discSize)
                 .alpha(if (active) 1f else 0.35f)
                 .background(MoltenBrush, RoundedCornerShape(corner)),
         )
     }
 }
+
+/** The button's touch target. The level rings are laid out around [RECORD_DISC_SIZE]. */
+internal val RECORD_BUTTON_SIZE = 96.dp
+
+/** The record disc; the level rings are laid out around it. */
+internal val RECORD_DISC_SIZE = 80.dp
+
+/** The stop square the disc turns into while recording. */
+private val RECORD_STOP_SIZE = 60.dp
 
 /** Gold to lava, the same fill as the launcher icon's microphone. */
 internal val MoltenBrush = Brush.verticalGradient(listOf(StudioColors.Gold, StudioColors.Ember, StudioColors.Record))
