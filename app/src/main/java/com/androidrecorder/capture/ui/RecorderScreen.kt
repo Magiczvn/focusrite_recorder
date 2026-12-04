@@ -72,28 +72,20 @@ fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: Recorder
         }
         Panel {
             val shown = state.settings.input.channel?.let(::listOf) ?: meters.channels.indices.toList()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                shown.forEach { i ->
-                    GainHaloMeter(
-                        label = CHANNEL_LABELS.getOrElse(i) { "Input ${i + 1}" },
-                        meter = meters.channels[i],
-                        onClearClip = { actions.onClearClip(i) },
-                        diameter = if (shown.size == 1) 200.dp else 140.dp,
-                    )
-                }
+            val inputs = shown.map { HaloInput(it, CHANNEL_LABELS.getOrElse(it) { "Input ${it + 1}" }, meters.channels[it]) }
+            GainHaloMeters(inputs, onClearClip = actions.onClearClip, modifier = Modifier.fillMaxWidth()) {
+                RecordButton(
+                    recording = state.isRecording,
+                    stopping = stopping,
+                    enabled = state.isRecording || state.canRecord,
+                    onClick = if (state.isRecording) actions.onStop else actions.onRecord,
+                )
             }
+            inputs.forEach { GainHintLine(it) }
             Text(
-                "Aim for peaks in the tinted band (−12 to −6 dB). Tap a meter to reset its clip ring.",
+                "Aim for peaks in the tinted band (−12 to −6 dB). Tap a ring to reset its clip.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            RecordButton(
-                recording = state.isRecording,
-                stopping = stopping,
-                enabled = state.isRecording || state.canRecord,
-                onClick = if (state.isRecording) actions.onStop else actions.onRecord,
             )
         }
         state.messages.forEach { Banner(it.text, it.isError) }
@@ -168,4 +160,19 @@ private fun MeterWhileVisible(onVisible: (Boolean) -> Unit) {
             current(false)
         }
     }
+}
+
+@Composable
+private fun GainHintLine(input: HaloInput) {
+    val hint = gainHint(input.meter)
+    Text(
+        "${input.label} · ${hint.text}",
+        style = MaterialTheme.typography.bodyMedium,
+        color = when (hint) {
+            GainHint.GOOD -> StudioColors.Gold
+            GainHint.HOT -> StudioColors.Ember
+            GainHint.CLIPPED -> StudioColors.Clip
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    )
 }

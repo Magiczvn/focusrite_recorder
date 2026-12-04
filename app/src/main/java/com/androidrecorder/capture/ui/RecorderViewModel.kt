@@ -73,7 +73,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             settings = chosen,
             status = status,
             // Whole seconds: the screen recomposes once a second, not on every 100 ms metrics tick.
-            elapsedSeconds = metrics.framesWritten / RecorderSettings.SAMPLE_RATE,
+            // Back to zero once the take has ended: the last take's length is in its name toast and the Library.
+            elapsedSeconds = if (status.isActive) metrics.framesWritten / RecorderSettings.SAMPLE_RATE else 0,
             droppedBlocks = metrics.droppedBlocks,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RecorderUiState())
