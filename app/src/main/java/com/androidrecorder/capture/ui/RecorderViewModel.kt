@@ -1,5 +1,6 @@
 package com.androidrecorder.capture.ui
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
@@ -46,6 +47,12 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     /** Set when the user taps Stop here, so only takes stopped from this screen ask for a name. */
     private var nameOnFinish = false
 
+    /** Whether the Record screen is on screen with the app started; idle metering runs only then. */
+    private val screenVisible = MutableStateFlow(false)
+    private val liveMeter = LiveMeter(application, viewModelScope) { metrics ->
+        meterState.update { it.update(metrics, SystemClock.elapsedRealtime()) }
+    }
+
     val meters: StateFlow<MeterState> = meterState.asStateFlow()
     val notices = Notices()
 
@@ -87,9 +94,26 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                 wasActive = status.isActive
             }
         }
+        viewModelScope.launch {
+            combine(screenVisible, uiState) { visible, state ->
+                state.input?.id?.takeIf { visible && state.permissions.recordAudio && state.serviceBound && !state.status.isActive }
+            }.collect(::meterIdle)
+        }
+    }
+
+    /** Shows the input's levels while nothing records (null: stop), so the gain can be set before a take. */
+    @SuppressLint("MissingPermission") // only called with an id when RECORD_AUDIO is granted (see the flow above)
+    private fun meterIdle(deviceId: Int?) {
+        if (deviceId != null && !liveMeter.isWatching(deviceId)) meterState.update { it.idle() }
+        liveMeter.watch(deviceId)
+    }
+
+    fun setScreenVisible(visible: Boolean) {
+        screenVisible.value = visible
     }
 
     override fun onCleared() {
+        liveMeter.stop()
         connection.close()
     }
 
@@ -101,6 +125,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         val state = uiState.value
         val input = state.input ?: return
         if (!state.canRecord) return
+        // One record at a time: the take opens the same input the idle meter holds.
+        liveMeter.stop()
         meterState.value = MeterState()
         val config = state.settings.toCaptureConfig()
         CaptureLog.line("recorder_start", "deviceId" to input.id, "output" to config.output, "partMinutes" to config.partMinutes)

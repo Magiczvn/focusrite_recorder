@@ -18,19 +18,25 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.androidrecorder.capture.audio.OutputMode
 import java.util.Locale
 
 class RecorderActions(
     val onGrantPermissions: () -> Unit,
+    val onScreenVisible: (Boolean) -> Unit,
     val onRecord: () -> Unit,
     val onStop: () -> Unit,
     val onClearClip: (Int) -> Unit,
@@ -46,6 +52,7 @@ private val CHANNEL_LABELS = listOf("Inst", "Mic")
 
 @Composable
 fun RecorderScreen(state: RecorderUiState, meters: MeterState, actions: RecorderActions, modifier: Modifier = Modifier) {
+    MeterWhileVisible(actions.onScreenVisible)
     var showSettings by rememberSaveable { mutableStateOf(false) }
     if (showSettings) return SettingsScreen(state, actions, onClose = { showSettings = false }, modifier = modifier)
     val stopping = state.status.isActive && !state.isRecording
@@ -140,4 +147,25 @@ private fun formatLine(state: RecorderUiState): String {
 internal fun formatElapsed(ms: Long): String {
     val totalSeconds = ms / 1000
     return String.format(Locale.US, "%d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60)
+}
+
+/** Reports the Record screen as visible while it is composed and the app is started (idle metering follows it). */
+@Composable
+private fun MeterWhileVisible(onVisible: (Boolean) -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val current by rememberUpdatedState(onVisible)
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> current(true)
+                Lifecycle.Event.ON_STOP -> current(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            current(false)
+        }
+    }
 }

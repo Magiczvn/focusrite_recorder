@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         )
         val recorderActions = RecorderActions(
             onGrantPermissions = permissions::grant,
+            onScreenVisible = recorder::setScreenVisible,
             onRecord = recorder::record,
             onStop = recorder::stop,
             onClearClip = recorder::clearClip,
