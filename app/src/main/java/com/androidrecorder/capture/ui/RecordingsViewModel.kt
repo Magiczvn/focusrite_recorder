@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.androidrecorder.capture.playback.PlaybackController
+import com.androidrecorder.capture.playback.PlaybackOutput
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingRepository

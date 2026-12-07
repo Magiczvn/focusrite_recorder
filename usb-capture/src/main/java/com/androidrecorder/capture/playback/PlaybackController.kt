@@ -1,4 +1,4 @@
-package com.androidrecorder.capture.ui
+package com.androidrecorder.capture.playback
 
 import android.content.Context
 import android.media.AudioAttributes

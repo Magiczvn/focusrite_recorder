@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.VideoFile
 import com.androidrecorder.capture.storage.VideoTakeItem

@@ -54,15 +54,16 @@ python -m unittest discover -s scripts  # analyze-wav.py tests (generated WAVs)
 
 ## Architecture (`app` + `usb-capture` library)
 
-`usb-capture/` is an Android library holding `audio/`, `service/` (with `CaptureConnection`) and `storage/`, packages unchanged (`com.androidrecorder.capture.*`, resource namespace `com.androidrecorder.usbcapture`). Its manifest carries `CaptureService` and the microphone/notification permissions; the notification opens the host app's launcher activity and its strings can be overridden by the host. The HopAmSieuChuan chord app consumes it from this checkout through a Gradle composite build (`includeBuild`), so a change here is a change there: keep the library free of `app` and UI code, build both apps after changing it, and treat its public API as shared.
+`usb-capture/` is an Android library holding `audio/`, `service/` (with `CaptureConnection`), `playback/` and `storage/`, packages unchanged (`com.androidrecorder.capture.*`, resource namespace `com.androidrecorder.usbcapture`). Its manifest carries `CaptureService` and the microphone/notification permissions; the notification opens the host app's launcher activity and its strings can be overridden by the host. The HopAmSieuChuan chord app consumes it from this checkout through a Gradle composite build (`includeBuild`), so a change here is a change there: keep the library free of `app` and UI code, build both apps after changing it, and treat its public API as shared.
 
 ```
 MainActivity, RecordPermissionRequester, CameraPermissionRequester, ShareIntents, DebugAutostartIntent
 audio/    UsbCaptureEngine, SilenceWatch, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, InputMonitor, ChannelLevels, PeakNormalizer, CaptureEvent
 service/  CaptureService (foreground, type microphone), CaptureSessionFiles, CaptureConnection
+playback/ PlaybackController (one MediaPlayer), PlaybackOutput (speaker / Bluetooth / interface routing, saved choice)
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions, TakeName, VideoStore (Movies/UsbCapture), VideoLibrary, TakeWavRewriter, AudioTakeShaper, WavStreams
 video/    CameraController, SurfaceVideoEncoder, VideoEncoderSession, VideoTake, TakeTimeline, PcmSource, AacEncoder, VideoMuxer, TakeFinisher, TakeReport
-ui/       VideoScreen/ViewModel, VideoOverlays, TakeCountdown, VideoTakeAudio, VideoLibraryViewModel/List, VideoTakeCard, PlaybackRow, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, TakeShapeNotice, RecordButton, GainHaloMeter, SettingsScreen, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, LiveMeter, RecorderSettings, DiagnosticsScreen/ViewModel
+ui/       VideoScreen/ViewModel, VideoOverlays, TakeCountdown, VideoTakeAudio, VideoLibraryViewModel/List, VideoTakeCard, PlaybackRow, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, TakeShapeNotice, RecordButton, GainHaloMeter, SettingsScreen, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackOutputSelector, MeterState, LiveMeter, RecorderSettings, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

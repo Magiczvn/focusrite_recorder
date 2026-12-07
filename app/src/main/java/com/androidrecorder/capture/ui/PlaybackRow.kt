@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.androidrecorder.capture.playback.PlaybackState
 
 /**
  * Play/pause, label and time for one WAV file; a seek bar while it is the loaded file. [fileId] is

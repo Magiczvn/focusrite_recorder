@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
 import java.text.DateFormat

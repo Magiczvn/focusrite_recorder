@@ -5,6 +5,9 @@ import android.app.PendingIntent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.androidrecorder.capture.playback.PlaybackController
+import com.androidrecorder.capture.playback.PlaybackOutput
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.VideoFile

@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.storage.VideoTakeItem
 
 enum class LibrarySection(val label: String) { AUDIO("Audio"), VIDEO("Video"), TRASH("Trash") }

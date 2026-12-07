@@ -1,5 +1,7 @@
 package com.androidrecorder.capture.ui
 
+import com.androidrecorder.capture.playback.PlaybackOutput
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.storage.RecordingSession
 
 data class RecordingsUiState(

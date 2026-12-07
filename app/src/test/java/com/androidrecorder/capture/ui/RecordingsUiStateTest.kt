@@ -1,5 +1,6 @@
 package com.androidrecorder.capture.ui
 
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
 import org.junit.Assert.assertEquals

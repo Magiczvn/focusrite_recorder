@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.androidrecorder.capture.playback.PlaybackOutput
+import com.androidrecorder.capture.playback.PlaybackState
 import com.androidrecorder.capture.storage.RecordingFile
 import com.androidrecorder.capture.storage.RecordingSession
 import com.androidrecorder.capture.storage.TrashedTake
