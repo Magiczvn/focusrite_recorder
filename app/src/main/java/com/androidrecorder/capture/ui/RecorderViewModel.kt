@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.audio.OutputMode
+import com.androidrecorder.capture.service.CaptureConnection
 import com.androidrecorder.capture.service.CapturePhase
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.CaptureStatus
@@ -196,8 +197,9 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         // Split and Both takes already have one file per input; only a stereo-only take is made mono.
         val tracks = status.filePaths.map { RecordingName.parse(it.substringAfterLast('/')).track }
         val normalize = settings.value.normalize
-        if (status.fileIsFinal && status.take != null && tracks.isNotEmpty()) {
-            shapeStep = viewModelScope.launch { shapeTake(status.take, tracks, normalize) }
+        val take = status.take
+        if (status.fileIsFinal && take != null && tracks.isNotEmpty()) {
+            shapeStep = viewModelScope.launch { shapeTake(take, tracks, normalize) }
         }
         when (val outcome = TakeEnd.of(status, stoppedHere)) {
             is TakeEnd.AskName -> naming.value = outcome.title

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.audio.CaptureConfig
 import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.audio.SourceChoice
+import com.androidrecorder.capture.service.CaptureConnection
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.StopCause
 import kotlinx.coroutines.Job

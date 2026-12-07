@@ -38,7 +38,7 @@ Detected on 2026-12-02. Nothing is on PATH; use the full paths.
 - SDK: `D:\Tools\android-build\sdk` (platform `android-34`, build-tools `34.0.0`, platform-tools 37.0.3). `local.properties` points at it and is untracked.
 - adb: `D:\Tools\android-build\sdk\platform-tools\adb.exe`.
 - Pins: Gradle 8.7, AGP 8.5.2, Kotlin 2.0.20, Compose BOM 2024.06.00, `compileSdk`/`targetSdk` 34, `minSdk` 31 (`gradle/libs.versions.toml`). Android Studio 2026.2.2 has not installed its own SDK. Moving past SDK 34 means installing a newer platform and raising Gradle, AGP and AndroidX together.
-- The project path contains a space (`Android Recorder`). Quote it everywhere. The NDK does not build from paths with spaces, so Path B requires moving the project first.
+- The project path contains a space (`Android Recorder`). Quote it everywhere. The NDK does not build from paths with spaces, so Path B requires moving the project first (then point `usbCapture.dir` in the chord app's `android/local.properties` at the new path).
 - A local hook blocks tool access to any path containing `build`. Read Gradle results from the console output, not from `app/build/reports`.
 
 Commands (PowerShell, from the project root):
@@ -52,15 +52,17 @@ python -m unittest discover -s scripts  # analyze-wav.py tests (generated WAVs)
 .\gradlew.bat installDebug           # needs the phone attached with USB debugging
 ```
 
-## Architecture (single `app` module)
+## Architecture (`app` + `usb-capture` library)
+
+`usb-capture/` is an Android library holding `audio/`, `service/` (with `CaptureConnection`) and `storage/`, packages unchanged (`com.androidrecorder.capture.*`, resource namespace `com.androidrecorder.usbcapture`). Its manifest carries `CaptureService` and the microphone/notification permissions; the notification opens the host app's launcher activity and its strings can be overridden by the host. The HopAmSieuChuan chord app consumes it from this checkout through a Gradle composite build (`includeBuild`), so a change here is a change there: keep the library free of `app` and UI code, build both apps after changing it, and treat its public API as shared.
 
 ```
 MainActivity, RecordPermissionRequester, CameraPermissionRequester, ShareIntents, DebugAutostartIntent
 audio/    UsbCaptureEngine, SilenceWatch, PcmBlockReader, WavWriter, WavParts, WavTrack, WavHeader, WavHeaderReader, UsbInputDevices, LevelMeter, InputMonitor, ChannelLevels, PeakNormalizer, CaptureEvent
-service/  CaptureService (foreground, type microphone), CaptureSessionFiles
+service/  CaptureService (foreground, type microphone), CaptureSessionFiles, CaptureConnection
 storage/  RecordingStore (MediaStore, Recordings/UsbCapture), RecordingRepository, RecordingSessions, TakeName, VideoStore (Movies/UsbCapture), VideoLibrary, TakeWavRewriter, AudioTakeShaper, WavStreams
 video/    CameraController, SurfaceVideoEncoder, VideoEncoderSession, VideoTake, TakeTimeline, PcmSource, AacEncoder, VideoMuxer, TakeFinisher, TakeReport
-ui/       VideoScreen/ViewModel, VideoOverlays, TakeCountdown, VideoTakeAudio, VideoLibraryViewModel/List, VideoTakeCard, PlaybackRow, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, TakeShapeNotice, RecordButton, GainHaloMeter, SettingsScreen, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, LiveMeter, RecorderSettings, CaptureConnection, DiagnosticsScreen/ViewModel
+ui/       VideoScreen/ViewModel, VideoOverlays, TakeCountdown, VideoTakeAudio, VideoLibraryViewModel/List, VideoTakeCard, PlaybackRow, AppTheme, AppIcons, AppNavigation, Notices, NameDialog, RecorderScreen/ViewModel, TakeEnd, TakeShapeNotice, RecordButton, GainHaloMeter, SettingsScreen, RecordingsScreen/ViewModel/UiState, RecordingCard, RecordingsHeader, PlaybackController, PlaybackOutput, MeterState, LiveMeter, RecorderSettings, DiagnosticsScreen/ViewModel
 ```
 
 Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-standards.md`.

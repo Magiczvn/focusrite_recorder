@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "usb-capture-harness"
 include(":app")
+include(":usb-capture")

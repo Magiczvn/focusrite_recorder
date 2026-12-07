@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.audio.OutputMode
+import com.androidrecorder.capture.service.CaptureConnection
 import com.androidrecorder.capture.service.CapturePhase
 import com.androidrecorder.capture.service.CaptureState
 import com.androidrecorder.capture.service.CaptureStatus
@@ -152,7 +153,8 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onAudioStatus(status: CaptureStatus) {
-        if (status.take == null || status.take != takeName || status.take.folder != TakeFolder.VIDEO) return
+        val take = status.take
+        if (take == null || take != takeName || take.folder != TakeFolder.VIDEO) return
         when {
             // The clock arrives with the first audio block: the countdown and the video wait for real sound.
             status.phase == CapturePhase.RECORDING && status.routedToRequested == true && status.audioClock != null -> dispatch(Event.AudioRecording)

@@ -7,10 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.graphics.drawable.Icon
-import com.androidrecorder.capture.MainActivity
-import com.androidrecorder.capture.R
+import com.androidrecorder.usbcapture.R
 
-/** The ongoing notification shown while a capture runs, with a stop action. */
+/** The ongoing notification shown while a capture runs, with a stop action. Tapping it opens the host app. */
 internal object CaptureNotification {
     const val ID = 1
     private const val CHANNEL_ID = "capture"
@@ -25,12 +24,9 @@ internal object CaptureNotification {
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
-        val open = PendingIntent.getActivity(
-            service,
-            REQUEST_OPEN,
-            Intent(service, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+        val open = service.packageManager.getLaunchIntentForPackage(service.packageName)?.let {
+            PendingIntent.getActivity(service, REQUEST_OPEN, it, PendingIntent.FLAG_IMMUTABLE)
+        }
         val stop = PendingIntent.getService(
             service,
             REQUEST_STOP,

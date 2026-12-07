@@ -14,6 +14,8 @@ Everything left of `AudioRecord` is outside the app's control. Path A can choose
 
 ## Components
 
+Everything under `audio/`, `service/` and `storage/` lives in the `usb-capture` library module (also used by the HopAmSieuChuan chord app through a composite build); `video/` and `ui/` stay in `app`.
+
 | Component | Responsibility | Threading |
 |---|---|---|
 | `audio/UsbInputDevices` | Enumerate USB inputs (`TYPE_USB_DEVICE`, `TYPE_USB_HEADSET`), expose supported rates/channels/encodings, register `AudioDeviceCallback` for attach/detach | Main |

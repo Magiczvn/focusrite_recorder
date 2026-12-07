@@ -1,4 +1,4 @@
-package com.androidrecorder.capture.ui
+package com.androidrecorder.capture.service
 
 import android.app.Application
 import android.content.ComponentName
@@ -12,7 +12,6 @@ import android.os.Looper
 import com.androidrecorder.capture.audio.CaptureLog
 import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
-import com.androidrecorder.capture.service.CaptureService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
