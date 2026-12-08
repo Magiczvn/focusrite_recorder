@@ -1,6 +1,7 @@
 package com.androidrecorder.capture.service
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.annotation.RequiresPermission
+import com.androidrecorder.capture.audio.BuiltInMic
 import com.androidrecorder.capture.audio.CaptureConfig
 import com.androidrecorder.capture.audio.CaptureEvent
 import com.androidrecorder.capture.audio.CaptureLog
@@ -19,6 +21,7 @@ import com.androidrecorder.capture.audio.LevelMeter
 import com.androidrecorder.capture.audio.UsbCaptureEngine
 import com.androidrecorder.capture.audio.UsbInputDevice
 import com.androidrecorder.capture.audio.UsbInputDevices
+import com.androidrecorder.capture.audio.describe
 import com.androidrecorder.capture.storage.RecordingStore
 import com.androidrecorder.capture.storage.RecordingTarget
 import com.androidrecorder.capture.storage.TakeName
@@ -38,6 +41,7 @@ class CaptureService : Service() {
     private val binder = LocalBinder()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val metrics = MetricsPublisher(mainHandler)
+    private lateinit var audioManager: AudioManager
     private lateinit var devices: UsbInputDevices
     private lateinit var engine: UsbCaptureEngine
     private lateinit var store: RecordingStore
@@ -57,7 +61,7 @@ class CaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val audioManager = getSystemService(AudioManager::class.java)
+        audioManager = getSystemService(AudioManager::class.java)
         devices = UsbInputDevices(audioManager)
         engine = UsbCaptureEngine(audioManager) { event -> mainHandler.post { onCaptureEvent(event) } }
         store = RecordingStore(contentResolver)
@@ -94,26 +98,48 @@ class CaptureService : Service() {
      * and picks their folder; [CaptureStatus.take] carries it so a caller can tell its own take.
      */
     fun startCapture(deviceId: Int, config: CaptureConfig, maxDurationMs: Long? = null, take: TakeName = TakeName.audio()) {
+        if (!canStart(maxDurationMs)) return
+        val device = devices.find(deviceId) ?: return fail("the selected USB input is no longer attached")
+        begin(device, deviceId, config, maxDurationMs, take)
+    }
+
+    /**
+     * Same as [startCapture] on the phone's own microphone, for a caller that asked for it explicitly.
+     * Attaching or detaching other devices does not stop it; a reroute to another input does.
+     */
+    fun startBuiltInMicCapture(config: CaptureConfig, maxDurationMs: Long? = null, take: TakeName = TakeName.audio()) {
+        if (!canStart(maxDurationMs)) return
+        val device = BuiltInMic.find(audioManager) ?: return fail("this phone reports no built-in microphone")
+        begin(device, watchedDeviceId = null, config, maxDurationMs, take)
+    }
+
+    private fun canStart(maxDurationMs: Long?): Boolean {
         require(maxDurationMs == null || maxDurationMs > 0) { "maxDurationMs must be positive, was $maxDurationMs" }
         val current = CaptureState.status.value
         if (current.isActive || engine.isRunning) {
             CaptureLog.line("start_refused", "phase" to current.phase, "engineRunning" to engine.isRunning)
-            return
+            return false
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return fail("RECORD_AUDIO permission is not granted")
+            fail("RECORD_AUDIO permission is not granted")
+            return false
         }
-        val device = devices.find(deviceId) ?: return fail("the selected USB input is no longer attached")
+        return true
+    }
 
+    /** [watchedDeviceId] is the USB input whose detach stops the take; null watches nothing. */
+    @SuppressLint("MissingPermission") // checked in canStart
+    private fun begin(device: AudioDeviceInfo, watchedDeviceId: Int?, config: CaptureConfig, maxDurationMs: Long?, take: TakeName) {
         CaptureState.update { CaptureStatus(phase = CapturePhase.STARTING, take = take) }
         if (!enterForeground()) return
         val targets = beginEngine(device, config, take) ?: return
 
         // From here the engine owns the writer: failures must go through stopCapture, never close it.
-        requestedDeviceId = deviceId
+        requestedDeviceId = watchedDeviceId ?: NO_DEVICE
         this.maxDurationMs = maxDurationMs
-        CaptureLog.line("capture_session", "take" to take.session, "folder" to take.folder, "output" to config.output, "partMinutes" to config.partMinutes, "maxDurationMs" to maxDurationMs)
+        CaptureLog.line("capture_session", "take" to take.session, "folder" to take.folder, "device" to device.describe(), "output" to config.output, "partMinutes" to config.partMinutes, "maxDurationMs" to maxDurationMs)
         onPartOpened(1, targets)
+        if (watchedDeviceId == null) return
         deviceWatch = runCatching { devices.observe(mainHandler, ::onDevicesChanged) }
             .onFailure { CaptureLog.line("device_watch_failed", "message" to it.message) }
             .getOrNull()

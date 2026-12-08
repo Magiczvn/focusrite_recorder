@@ -30,7 +30,7 @@ Everything under `audio/`, `service/` and `storage/` lives in the `usb-capture` 
 | `audio/LevelMeter` | Peak per channel per block, clip counter | Called on capture thread, lock-free publish |
 | `audio/CaptureEvent` | Sealed type for started / device format / routing changed / silenced / device lost / read error / write error / stopped | n/a |
 | `audio/CaptureLog` | Formats events as `event key=value` lines and writes them to logcat | Main |
-| `service/CaptureService` | Foreground service (`microphone`), owns engine lifecycle, notification, stop action, device-detach and wrong-route stops | Main + engine threads |
+| `service/CaptureService` | Foreground service (`microphone`), owns engine lifecycle, notification, stop action, device-detach and wrong-route stops. `startCapture` takes a USB input id; `startBuiltInMicCapture` records the phone mic (`audio/BuiltInMic`) for a host app that asked for it, with no detach watch | Main + engine threads |
 | `service/CaptureState` | Process-scoped `StateFlow`s for status and metrics; outlives the service instance | Main |
 | `service/CaptureStatus` | Status model and pure reducer over `CaptureEvent`; decides when a route change must stop the capture | n/a |
 | `storage/RecordingStore` | Create one part's MediaStore entries under `Recordings/UsbCapture` (`<session>[-partNN][-mic\|-inst].wav` per `OutputMode`), all or none; return read-write `FileChannel`s | IO |

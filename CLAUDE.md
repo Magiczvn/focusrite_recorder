@@ -71,7 +71,7 @@ Details and data flow: `docs/system-architecture.md`. Conventions: `docs/code-st
 ## Invariants
 
 - The capture thread never does file I/O, allocation-heavy work or logging per block. It reads and hands off to a bounded queue; a full queue increments `droppedBlocks`, it never blocks.
-- Never record silently from the built-in mic. If `routedDevice` is not the requested USB device, emit `routing_changed` with `matchesRequested=false` and show it in the UI.
+- Never record silently from the built-in mic. If `routedDevice` is not the requested USB device, emit `routing_changed` with `matchesRequested=false` and show it in the UI. The built-in mic records only through `CaptureService.startBuiltInMicCapture`, which a host app calls when its user chose that source; nothing falls back to it.
 - Every claim about format, sample rate or bit depth comes from `dumpsys` output, the `device_format` event or `scripts/analyze-wav.py`, never from what the app requested. `AudioRecord.getSampleRate()` returns the requested value and proves nothing.
 - WAV headers are rewritten periodically so a killed process leaves a readable file.
 - No `INTERNET` permission. No storage permissions; files go through MediaStore.

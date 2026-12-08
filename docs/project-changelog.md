@@ -1,5 +1,9 @@
 # Project Changelog
 
+## 2026-12-08
+### Added (usb-capture: built-in mic capture on request)
+- `CaptureService.startBuiltInMicCapture(config, maxDurationMs, take)` records the phone's own mic (`audio/BuiltInMic`, `TYPE_BUILTIN_MIC`) with the same engine, files and stops as a USB take. It is a separate, explicit call: `startCapture` still never falls back to it. No device-detach watch (plugging or unplugging other devices does not stop it); a reroute to another input still stops it as `ROUTE_MISMATCH`. The capture notification title is now "Recording audio". Used by HopAmSieuChuan's phone-mic record mode; the Recorder app does not call it.
+
 ## 2026-12-04
 ### Added (Library: Trash)
 - Library has a third section, Trash: the app's takes in the system trash (`MediaStore.createTrashRequest` keeps them 30 days as hidden `.trashed-<expiry>-<name>` files; Samsung's Gallery and My Files recycle bins do not show them). Files are grouped per take (an audio take's parts and tracks, a video take's MP4 and WAV) with kind, file count, size and days left; Restore (`createTrashRequest(false)`), Delete and Empty trash (`createDeleteRequest`) go through the system dialog, which is the confirmation (`storage/TrashBin`, `storage/TrashedTake`, `ui/TrashViewModel`, `ui/TrashList`). Plan: `plans/261204-2040-library-trash/plan.md`.

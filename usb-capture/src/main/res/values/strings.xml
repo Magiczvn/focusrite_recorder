@@ -1,7 +1,7 @@
 <resources>
     <!-- Host apps may override these to translate the capture notification. -->
     <string name="notification_channel_capture">Capture in progress</string>
-    <string name="notification_capture_title">Recording from USB input</string>
+    <string name="notification_capture_title">Recording audio</string>
     <string name="notification_capture_text">Capture is running. Open the app for levels and status.</string>
     <string name="notification_action_stop">Stop</string>
 </resources>
